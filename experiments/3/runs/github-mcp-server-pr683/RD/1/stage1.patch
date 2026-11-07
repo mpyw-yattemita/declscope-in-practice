@@ -1,0 +1,3183 @@
+diff --git a/README.md b/README.md
+index ae4d362..be9288e 100644
+--- a/README.md
++++ b/README.md
+@@ -449,21 +449,23 @@ The following sets of tools are available (all are on by default):
+   - `repo`: Repository name (string, required)
+ 
+ - **get_discussion_comments** - Get discussion comments
++  - `after`: Cursor for pagination. Use the endCursor from the previous page's PageInfo for GraphQL APIs. (string, optional)
+   - `discussionNumber`: Discussion Number (number, required)
+   - `owner`: Repository owner (string, required)
++  - `perPage`: Results per page for pagination (min 1, max 100) (number, optional)
+   - `repo`: Repository name (string, required)
+ 
+ - **list_discussion_categories** - List discussion categories
+-  - `after`: Cursor for pagination, use the 'after' field from the previous response (string, optional)
+-  - `before`: Cursor for pagination, use the 'before' field from the previous response (string, optional)
+-  - `first`: Number of categories to return per page (min 1, max 100) (number, optional)
+-  - `last`: Number of categories to return from the end (min 1, max 100) (number, optional)
+   - `owner`: Repository owner (string, required)
+   - `repo`: Repository name (string, required)
+ 
+ - **list_discussions** - List discussions
++  - `after`: Cursor for pagination. Use the endCursor from the previous page's PageInfo for GraphQL APIs. (string, optional)
+   - `category`: Optional filter by discussion category ID. If provided, only discussions with this category are listed. (string, optional)
++  - `direction`: Order direction. (string, optional)
++  - `orderBy`: Order discussions by field. If provided, the 'direction' also needs to be provided. (string, optional)
+   - `owner`: Repository owner (string, required)
++  - `perPage`: Results per page for pagination (min 1, max 100) (number, optional)
+   - `repo`: Repository name (string, required)
+ 
+ </details>
+@@ -478,6 +480,13 @@ The following sets of tools are available (all are on by default):
+   - `owner`: Repository owner (string, required)
+   - `repo`: Repository name (string, required)
+ 
++- **add_sub_issue** - Add sub-issue
++  - `issue_number`: The number of the parent issue (number, required)
++  - `owner`: Repository owner (string, required)
++  - `replace_parent`: When true, replaces the sub-issue's current parent issue (boolean, optional)
++  - `repo`: Repository name (string, required)
++  - `sub_issue_id`: The ID of the sub-issue to add. ID is not the same as issue number (number, required)
++
+ - **assign_copilot_to_issue** - Assign Copilot to issue
+   - `issueNumber`: Issue number (number, required)
+   - `owner`: Repository owner (string, required)
+@@ -515,6 +524,27 @@ The following sets of tools are available (all are on by default):
+   - `sort`: Sort order (string, optional)
+   - `state`: Filter by state (string, optional)
+ 
++- **list_sub_issues** - List sub-issues
++  - `issue_number`: Issue number (number, required)
++  - `owner`: Repository owner (string, required)
++  - `page`: Page number for pagination (default: 1) (number, optional)
++  - `per_page`: Number of results per page (max 100, default: 30) (number, optional)
++  - `repo`: Repository name (string, required)
++
++- **remove_sub_issue** - Remove sub-issue
++  - `issue_number`: The number of the parent issue (number, required)
++  - `owner`: Repository owner (string, required)
++  - `repo`: Repository name (string, required)
++  - `sub_issue_id`: The ID of the sub-issue to remove. ID is not the same as issue number (number, required)
++
++- **reprioritize_sub_issue** - Reprioritize sub-issue
++  - `after_id`: The ID of the sub-issue to be prioritized after (either after_id OR before_id should be specified) (number, optional)
++  - `before_id`: The ID of the sub-issue to be prioritized before (either after_id OR before_id should be specified) (number, optional)
++  - `issue_number`: The number of the parent issue (number, required)
++  - `owner`: Repository owner (string, required)
++  - `repo`: Repository name (string, required)
++  - `sub_issue_id`: The ID of the sub-issue to reprioritize. ID is not the same as issue number (number, required)
++
+ - **search_issues** - Search issues
+   - `order`: Sort order (string, optional)
+   - `owner`: Optional repository owner. If provided with repo, only notifications for this repository are listed. (string, optional)
+@@ -808,7 +838,7 @@ The following sets of tools are available (all are on by default):
+   - `order`: Sort order (string, optional)
+   - `page`: Page number for pagination (min 1) (number, optional)
+   - `perPage`: Results per page for pagination (min 1, max 100) (number, optional)
+-  - `q`: Search query using GitHub code search syntax (string, required)
++  - `query`: Search query using GitHub code search syntax (string, required)
+   - `sort`: Sort field ('indexed' only) (string, optional)
+ 
+ - **search_repositories** - Search repositories
+diff --git a/pkg/github/__toolsnaps__/add_sub_issue.snap b/pkg/github/__toolsnaps__/add_sub_issue.snap
+new file mode 100644
+index 0000000..2d462bc
+--- /dev/null
++++ b/pkg/github/__toolsnaps__/add_sub_issue.snap
+@@ -0,0 +1,39 @@
++{
++  "annotations": {
++    "title": "Add sub-issue",
++    "readOnlyHint": false
++  },
++  "description": "Add a sub-issue to a parent issue in a GitHub repository.",
++  "inputSchema": {
++    "properties": {
++      "issue_number": {
++        "description": "The number of the parent issue",
++        "type": "number"
++      },
++      "owner": {
++        "description": "Repository owner",
++        "type": "string"
++      },
++      "replace_parent": {
++        "description": "When true, replaces the sub-issue's current parent issue",
++        "type": "boolean"
++      },
++      "repo": {
++        "description": "Repository name",
++        "type": "string"
++      },
++      "sub_issue_id": {
++        "description": "The ID of the sub-issue to add. ID is not the same as issue number",
++        "type": "number"
++      }
++    },
++    "required": [
++      "owner",
++      "repo",
++      "issue_number",
++      "sub_issue_id"
++    ],
++    "type": "object"
++  },
++  "name": "add_sub_issue"
++}
+\ No newline at end of file
+diff --git a/pkg/github/__toolsnaps__/list_sub_issues.snap b/pkg/github/__toolsnaps__/list_sub_issues.snap
+new file mode 100644
+index 0000000..70640e2
+--- /dev/null
++++ b/pkg/github/__toolsnaps__/list_sub_issues.snap
+@@ -0,0 +1,38 @@
++{
++  "annotations": {
++    "title": "List sub-issues",
++    "readOnlyHint": true
++  },
++  "description": "List sub-issues for a specific issue in a GitHub repository.",
++  "inputSchema": {
++    "properties": {
++      "issue_number": {
++        "description": "Issue number",
++        "type": "number"
++      },
++      "owner": {
++        "description": "Repository owner",
++        "type": "string"
++      },
++      "page": {
++        "description": "Page number for pagination (default: 1)",
++        "type": "number"
++      },
++      "per_page": {
++        "description": "Number of results per page (max 100, default: 30)",
++        "type": "number"
++      },
++      "repo": {
++        "description": "Repository name",
++        "type": "string"
++      }
++    },
++    "required": [
++      "owner",
++      "repo",
++      "issue_number"
++    ],
++    "type": "object"
++  },
++  "name": "list_sub_issues"
++}
+\ No newline at end of file
+diff --git a/pkg/github/__toolsnaps__/remove_sub_issue.snap b/pkg/github/__toolsnaps__/remove_sub_issue.snap
+new file mode 100644
+index 0000000..a290200
+--- /dev/null
++++ b/pkg/github/__toolsnaps__/remove_sub_issue.snap
+@@ -0,0 +1,35 @@
++{
++  "annotations": {
++    "title": "Remove sub-issue",
++    "readOnlyHint": false
++  },
++  "description": "Remove a sub-issue from a parent issue in a GitHub repository.",
++  "inputSchema": {
++    "properties": {
++      "issue_number": {
++        "description": "The number of the parent issue",
++        "type": "number"
++      },
++      "owner": {
++        "description": "Repository owner",
++        "type": "string"
++      },
++      "repo": {
++        "description": "Repository name",
++        "type": "string"
++      },
++      "sub_issue_id": {
++        "description": "The ID of the sub-issue to remove. ID is not the same as issue number",
++        "type": "number"
++      }
++    },
++    "required": [
++      "owner",
++      "repo",
++      "issue_number",
++      "sub_issue_id"
++    ],
++    "type": "object"
++  },
++  "name": "remove_sub_issue"
++}
+\ No newline at end of file
+diff --git a/pkg/github/__toolsnaps__/reprioritize_sub_issue.snap b/pkg/github/__toolsnaps__/reprioritize_sub_issue.snap
+new file mode 100644
+index 0000000..43c258b
+--- /dev/null
++++ b/pkg/github/__toolsnaps__/reprioritize_sub_issue.snap
+@@ -0,0 +1,43 @@
++{
++  "annotations": {
++    "title": "Reprioritize sub-issue",
++    "readOnlyHint": false
++  },
++  "description": "Reprioritize a sub-issue to a different position in the parent issue's sub-issue list.",
++  "inputSchema": {
++    "properties": {
++      "after_id": {
++        "description": "The ID of the sub-issue to be prioritized after (either after_id OR before_id should be specified)",
++        "type": "number"
++      },
++      "before_id": {
++        "description": "The ID of the sub-issue to be prioritized before (either after_id OR before_id should be specified)",
++        "type": "number"
++      },
++      "issue_number": {
++        "description": "The number of the parent issue",
++        "type": "number"
++      },
++      "owner": {
++        "description": "Repository owner",
++        "type": "string"
++      },
++      "repo": {
++        "description": "Repository name",
++        "type": "string"
++      },
++      "sub_issue_id": {
++        "description": "The ID of the sub-issue to reprioritize. ID is not the same as issue number",
++        "type": "number"
++      }
++    },
++    "required": [
++      "owner",
++      "repo",
++      "issue_number",
++      "sub_issue_id"
++    ],
++    "type": "object"
++  },
++  "name": "reprioritize_sub_issue"
++}
+\ No newline at end of file
+diff --git a/pkg/github/__toolsnaps__/search_code.snap b/pkg/github/__toolsnaps__/search_code.snap
+index c85d667..e341f3e 100644
+--- a/pkg/github/__toolsnaps__/search_code.snap
++++ b/pkg/github/__toolsnaps__/search_code.snap
+@@ -25,7 +25,7 @@
+         "minimum": 1,
+         "type": "number"
+       },
+-      "q": {
++      "query": {
+         "description": "Search query using GitHub code search syntax",
+         "type": "string"
+       },
+@@ -35,7 +35,7 @@
+       }
+     },
+     "required": [
+-      "q"
++      "query"
+     ],
+     "type": "object"
+   },
+diff --git a/pkg/github/actions.go b/pkg/github/actions.go
+index 3c441d5..19b5638 100644
+--- a/pkg/github/actions.go
++++ b/pkg/github/actions.go
+@@ -62,8 +62,8 @@ func ListWorkflows(getClient GetClientFn, t translations.TranslationHelperFunc)
+ 
+ 			// Set up list options
+ 			opts := &github.ListOptions{
+-				PerPage: pagination.perPage,
+-				Page:    pagination.page,
++				PerPage: pagination.PerPage,
++				Page:    pagination.Page,
+ 			}
+ 
+ 			workflows, resp, err := client.Actions.ListWorkflows(ctx, owner, repo, opts)
+@@ -200,8 +200,8 @@ func ListWorkflowRuns(getClient GetClientFn, t translations.TranslationHelperFun
+ 				Event:  event,
+ 				Status: status,
+ 				ListOptions: github.ListOptions{
+-					PerPage: pagination.perPage,
+-					Page:    pagination.page,
++					PerPage: pagination.PerPage,
++					Page:    pagination.Page,
+ 				},
+ 			}
+ 
+@@ -503,8 +503,8 @@ func ListWorkflowJobs(getClient GetClientFn, t translations.TranslationHelperFun
+ 			opts := &github.ListWorkflowJobsOptions{
+ 				Filter: filter,
+ 				ListOptions: github.ListOptions{
+-					PerPage: pagination.perPage,
+-					Page:    pagination.page,
++					PerPage: pagination.PerPage,
++					Page:    pagination.Page,
+ 				},
+ 			}
+ 
+@@ -1025,8 +1025,8 @@ func ListWorkflowRunArtifacts(getClient GetClientFn, t translations.TranslationH
+ 
+ 			// Set up list options
+ 			opts := &github.ListOptions{
+-				PerPage: pagination.perPage,
+-				Page:    pagination.page,
++				PerPage: pagination.PerPage,
++				Page:    pagination.Page,
+ 			}
+ 
+ 			artifacts, resp, err := client.Actions.ListWorkflowRunArtifacts(ctx, owner, repo, runID, opts)
+diff --git a/pkg/github/discussions.go b/pkg/github/discussions.go
+index 23e2724..d7caeda 100644
+--- a/pkg/github/discussions.go
++++ b/pkg/github/discussions.go
+@@ -31,6 +31,15 @@ func ListDiscussions(getGQLClient GetGQLClientFn, t translations.TranslationHelp
+ 			mcp.WithString("category",
+ 				mcp.Description("Optional filter by discussion category ID. If provided, only discussions with this category are listed."),
+ 			),
++			mcp.WithString("orderBy",
++				mcp.Description("Order discussions by field. If provided, the 'direction' also needs to be provided."),
++				mcp.Enum("CREATED_AT", "UPDATED_AT"),
++			),
++			mcp.WithString("direction",
++				mcp.Description("Order direction."),
++				mcp.Enum("ASC", "DESC"),
++			),
++			WithCursorPagination(),
+ 		),
+ 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+ 			// Required params
+@@ -48,102 +57,77 @@ func ListDiscussions(getGQLClient GetGQLClientFn, t translations.TranslationHelp
+ 			if err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
++			orderBy, err := OptionalParam[string](request, "orderBy")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			direction, err := OptionalParam[string](request, "direction")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			pagination, err := OptionalCursorPaginationParams(request)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			paginationParams, err := pagination.ToGraphQLParams()
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
+ 
+ 			client, err := getGQLClient(ctx)
+ 			if err != nil {
+ 				return mcp.NewToolResultError(fmt.Sprintf("failed to get GitHub GQL client: %v", err)), nil
+ 			}
+ 
+-			// If category filter is specified, use it as the category ID for server-side filtering
+-			var categoryID *githubv4.ID
+-			if category != "" {
+-				id := githubv4.ID(category)
+-				categoryID = &id
++			vars := map[string]interface{}{
++				"owner": githubv4.String(owner),
++				"repo":  githubv4.String(repo),
++				"first": githubv4.Int(*paginationParams.First),
++				"after": (*githubv4.String)(paginationParams.After),
+ 			}
+ 
+-			// Now execute the discussions query
+-			var discussions []*github.Discussion
+-			if categoryID != nil {
+-				// Query with category filter (server-side filtering)
+-				var query struct {
+-					Repository struct {
+-						Discussions struct {
+-							Nodes []struct {
+-								Number    githubv4.Int
+-								Title     githubv4.String
+-								CreatedAt githubv4.DateTime
+-								Category  struct {
+-									Name githubv4.String
+-								} `graphql:"category"`
+-								URL githubv4.String `graphql:"url"`
+-							}
+-						} `graphql:"discussions(first: 100, categoryId: $categoryId)"`
+-					} `graphql:"repository(owner: $owner, name: $repo)"`
+-				}
+-				vars := map[string]interface{}{
+-					"owner":      githubv4.String(owner),
+-					"repo":       githubv4.String(repo),
+-					"categoryId": *categoryID,
+-				}
+-				if err := client.Query(ctx, &query, vars); err != nil {
+-					return mcp.NewToolResultError(err.Error()), nil
+-				}
++			// Filter by category on the server when one is given.
++			if category != "" {
++				vars["categoryId"] = githubv4.ID(category)
++			}
++			// Order only when both orderBy and direction are given.
++			ordered := orderBy != "" && direction != ""
++			if ordered {
++				vars["orderByField"] = githubv4.DiscussionOrderField(orderBy)
++				vars["orderByDirection"] = githubv4.OrderDirection(direction)
++			}
++			query := newDiscussionsQuery(category != "", ordered)
++			if err := client.Query(ctx, query, vars); err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			conn := query.discussions()
+ 
+-				// Map nodes to GitHub Discussion objects
+-				for _, n := range query.Repository.Discussions.Nodes {
+-					di := &github.Discussion{
+-						Number:    github.Ptr(int(n.Number)),
+-						Title:     github.Ptr(string(n.Title)),
+-						HTMLURL:   github.Ptr(string(n.URL)),
+-						CreatedAt: &github.Timestamp{Time: n.CreatedAt.Time},
+-						DiscussionCategory: &github.DiscussionCategory{
+-							Name: github.Ptr(string(n.Category.Name)),
+-						},
+-					}
+-					discussions = append(discussions, di)
++			// Map nodes to GitHub Discussion objects
++			discussions := make([]*github.Discussion, 0, len(conn.Nodes))
++			for _, n := range conn.Nodes {
++				discussion := &github.Discussion{
++					Number:    github.Ptr(int(n.Number)),
++					Title:     github.Ptr(string(n.Title)),
++					HTMLURL:   github.Ptr(string(n.URL)),
++					CreatedAt: &github.Timestamp{Time: n.CreatedAt.Time},
++					UpdatedAt: &github.Timestamp{Time: n.UpdatedAt.Time},
++					DiscussionCategory: &github.DiscussionCategory{
++						Name: github.Ptr(string(n.Category.Name)),
++					},
+ 				}
+-			} else {
+-				// Query without category filter
+-				var query struct {
+-					Repository struct {
+-						Discussions struct {
+-							Nodes []struct {
+-								Number    githubv4.Int
+-								Title     githubv4.String
+-								CreatedAt githubv4.DateTime
+-								Category  struct {
+-									Name githubv4.String
+-								} `graphql:"category"`
+-								URL githubv4.String `graphql:"url"`
+-							}
+-						} `graphql:"discussions(first: 100)"`
+-					} `graphql:"repository(owner: $owner, name: $repo)"`
+-				}
+-				vars := map[string]interface{}{
+-					"owner": githubv4.String(owner),
+-					"repo":  githubv4.String(repo),
+-				}
+-				if err := client.Query(ctx, &query, vars); err != nil {
+-					return mcp.NewToolResultError(err.Error()), nil
+-				}
+-
+-				// Map nodes to GitHub Discussion objects
+-				for _, n := range query.Repository.Discussions.Nodes {
+-					di := &github.Discussion{
+-						Number:    github.Ptr(int(n.Number)),
+-						Title:     github.Ptr(string(n.Title)),
+-						HTMLURL:   github.Ptr(string(n.URL)),
+-						CreatedAt: &github.Timestamp{Time: n.CreatedAt.Time},
+-						DiscussionCategory: &github.DiscussionCategory{
+-							Name: github.Ptr(string(n.Category.Name)),
+-						},
+-					}
+-					discussions = append(discussions, di)
++				// The author is null when the account was deleted.
++				if n.Author.Login != "" {
++					discussion.User = &github.User{Login: github.Ptr(string(n.Author.Login))}
+ 				}
++				discussions = append(discussions, discussion)
+ 			}
+ 
+ 			// Marshal and return
+-			out, err := json.Marshal(discussions)
++			out, err := json.Marshal(map[string]any{
++				"discussions": discussions,
++				"pageInfo":    conn.PageInfo,
++				"totalCount":  conn.TotalCount,
++			})
+ 			if err != nil {
+ 				return nil, fmt.Errorf("failed to marshal discussions: %w", err)
+ 			}
+@@ -236,6 +220,7 @@ func GetDiscussionComments(getGQLClient GetGQLClientFn, t translations.Translati
+ 			mcp.WithString("owner", mcp.Required(), mcp.Description("Repository owner")),
+ 			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository name")),
+ 			mcp.WithNumber("discussionNumber", mcp.Required(), mcp.Description("Discussion Number")),
++			WithCursorPagination(),
+ 		),
+ 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+ 			// Decode params
+@@ -247,6 +232,14 @@ func GetDiscussionComments(getGQLClient GetGQLClientFn, t translations.Translati
+ 			if err := mapstructure.Decode(request.Params.Arguments, &params); err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
++			pagination, err := OptionalCursorPaginationParams(request)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			paginationParams, err := pagination.ToGraphQLParams()
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
+ 
+ 			client, err := getGQLClient(ctx)
+ 			if err != nil {
+@@ -260,7 +253,9 @@ func GetDiscussionComments(getGQLClient GetGQLClientFn, t translations.Translati
+ 							Nodes []struct {
+ 								Body githubv4.String
+ 							}
+-						} `graphql:"comments(first:100)"`
++							PageInfo   paginationPageInfo
++							TotalCount githubv4.Int
++						} `graphql:"comments(first: $first, after: $after)"`
+ 					} `graphql:"discussion(number: $discussionNumber)"`
+ 				} `graphql:"repository(owner: $owner, name: $repo)"`
+ 			}
+@@ -268,16 +263,23 @@ func GetDiscussionComments(getGQLClient GetGQLClientFn, t translations.Translati
+ 				"owner":            githubv4.String(params.Owner),
+ 				"repo":             githubv4.String(params.Repo),
+ 				"discussionNumber": githubv4.Int(params.DiscussionNumber),
++				"first":            githubv4.Int(*paginationParams.First),
++				"after":            (*githubv4.String)(paginationParams.After),
+ 			}
+ 			if err := client.Query(ctx, &q, vars); err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
+-			var comments []*github.IssueComment
+-			for _, c := range q.Repository.Discussion.Comments.Nodes {
++			conn := q.Repository.Discussion.Comments
++			comments := make([]*github.IssueComment, 0, len(conn.Nodes))
++			for _, c := range conn.Nodes {
+ 				comments = append(comments, &github.IssueComment{Body: github.Ptr(string(c.Body))})
+ 			}
+ 
+-			out, err := json.Marshal(comments)
++			out, err := json.Marshal(map[string]any{
++				"comments":   comments,
++				"pageInfo":   conn.PageInfo,
++				"totalCount": conn.TotalCount,
++			})
+ 			if err != nil {
+ 				return nil, fmt.Errorf("failed to marshal comments: %w", err)
+ 			}
+@@ -301,51 +303,17 @@ func ListDiscussionCategories(getGQLClient GetGQLClientFn, t translations.Transl
+ 				mcp.Required(),
+ 				mcp.Description("Repository name"),
+ 			),
+-			mcp.WithNumber("first",
+-				mcp.Description("Number of categories to return per page (min 1, max 100)"),
+-				mcp.Min(1),
+-				mcp.Max(100),
+-			),
+-			mcp.WithNumber("last",
+-				mcp.Description("Number of categories to return from the end (min 1, max 100)"),
+-				mcp.Min(1),
+-				mcp.Max(100),
+-			),
+-			mcp.WithString("after",
+-				mcp.Description("Cursor for pagination, use the 'after' field from the previous response"),
+-			),
+-			mcp.WithString("before",
+-				mcp.Description("Cursor for pagination, use the 'before' field from the previous response"),
+-			),
+ 		),
+ 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+ 			// Decode params
+ 			var params struct {
+-				Owner  string
+-				Repo   string
+-				First  int32
+-				Last   int32
+-				After  string
+-				Before string
++				Owner string
++				Repo  string
+ 			}
+ 			if err := mapstructure.Decode(request.Params.Arguments, &params); err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
+ 
+-			// Validate pagination parameters
+-			if params.First != 0 && params.Last != 0 {
+-				return mcp.NewToolResultError("only one of 'first' or 'last' may be specified"), nil
+-			}
+-			if params.After != "" && params.Before != "" {
+-				return mcp.NewToolResultError("only one of 'after' or 'before' may be specified"), nil
+-			}
+-			if params.After != "" && params.Last != 0 {
+-				return mcp.NewToolResultError("'after' cannot be used with 'last'. Did you mean to use 'before' instead?"), nil
+-			}
+-			if params.Before != "" && params.First != 0 {
+-				return mcp.NewToolResultError("'before' cannot be used with 'first'. Did you mean to use 'after' instead?"), nil
+-			}
+-
+ 			client, err := getGQLClient(ctx)
+ 			if err != nil {
+ 				return mcp.NewToolResultError(fmt.Sprintf("failed to get GitHub GQL client: %v", err)), nil
+@@ -357,27 +325,120 @@ func ListDiscussionCategories(getGQLClient GetGQLClientFn, t translations.Transl
+ 							ID   githubv4.ID
+ 							Name githubv4.String
+ 						}
+-					} `graphql:"discussionCategories(first: 100)"`
++						PageInfo   paginationPageInfo
++						TotalCount githubv4.Int
++					} `graphql:"discussionCategories(first: $first)"`
+ 				} `graphql:"repository(owner: $owner, name: $repo)"`
+ 			}
+ 			vars := map[string]interface{}{
+ 				"owner": githubv4.String(params.Owner),
+ 				"repo":  githubv4.String(params.Repo),
++				// GitHub allows at most 25 categories per repository, so one page holds them all.
++				"first": githubv4.Int(25),
+ 			}
+ 			if err := client.Query(ctx, &q, vars); err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
+-			var categories []map[string]string
+-			for _, c := range q.Repository.DiscussionCategories.Nodes {
++			conn := q.Repository.DiscussionCategories
++			categories := make([]map[string]string, 0, len(conn.Nodes))
++			for _, c := range conn.Nodes {
+ 				categories = append(categories, map[string]string{
+ 					"id":   fmt.Sprint(c.ID),
+ 					"name": string(c.Name),
+ 				})
+ 			}
+-			out, err := json.Marshal(categories)
++			out, err := json.Marshal(map[string]any{
++				"categories": categories,
++				"pageInfo":   conn.PageInfo,
++				"totalCount": conn.TotalCount,
++			})
+ 			if err != nil {
+ 				return nil, fmt.Errorf("failed to marshal discussion categories: %w", err)
+ 			}
+ 			return mcp.NewToolResultText(string(out)), nil
+ 		}
+ }
++
++// discussionsQuery is a list_discussions query. githubv4 reads the GraphQL
++// document from the type, so each combination of category filter and ordering
++// is a type of its own.
++type discussionsQuery interface {
++	discussions() discussionsConnection
++}
++
++// newDiscussionsQuery returns the query that filters by category and orders as asked.
++func newDiscussionsQuery(byCategory, ordered bool) discussionsQuery {
++	switch {
++	case byCategory && ordered:
++		return &orderedDiscussionsByCategoryQuery{}
++	case byCategory:
++		return &discussionsByCategoryQuery{}
++	case ordered:
++		return &orderedDiscussionsQuery{}
++	default:
++		return &allDiscussionsQuery{}
++	}
++}
++
++// allDiscussionsQuery lists the discussions of a repository.
++type allDiscussionsQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after)"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *allDiscussionsQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
++// discussionsByCategoryQuery lists the discussions of one category.
++type discussionsByCategoryQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after, categoryId: $categoryId)"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *discussionsByCategoryQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
++// orderedDiscussionsQuery lists the discussions of a repository in the given order.
++type orderedDiscussionsQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after, orderBy: { field: $orderByField, direction: $orderByDirection })"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *orderedDiscussionsQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
++// orderedDiscussionsByCategoryQuery lists the discussions of one category in the given order.
++type orderedDiscussionsByCategoryQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after, categoryId: $categoryId, orderBy: { field: $orderByField, direction: $orderByDirection })"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *orderedDiscussionsByCategoryQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
++// discussionsConnection is the discussions connection of a repository, as list_discussions queries it.
++type discussionsConnection struct {
++	Nodes []struct {
++		Number    githubv4.Int
++		Title     githubv4.String
++		CreatedAt githubv4.DateTime
++		UpdatedAt githubv4.DateTime
++		Author    struct {
++			Login githubv4.String
++		}
++		Category struct {
++			Name githubv4.String
++		} `graphql:"category"`
++		URL githubv4.String `graphql:"url"`
++	}
++	PageInfo   paginationPageInfo
++	TotalCount githubv4.Int
++}
+diff --git a/pkg/github/discussions_test.go b/pkg/github/discussions_test.go
+index c6688a5..7b25709 100644
+--- a/pkg/github/discussions_test.go
++++ b/pkg/github/discussions_test.go
+@@ -3,7 +3,7 @@ package github
+ import (
+ 	"context"
+ 	"encoding/json"
+-	"net/http"
++	"fmt"
+ 	"testing"
+ 	"time"
+ 
+@@ -17,27 +17,59 @@ import (
+ 
+ var (
+ 	discussionsGeneral = []map[string]any{
+-		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
+-		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
++		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "updatedAt": "2023-01-11T00:00:00Z", "author": map[string]any{"login": "user1"}, "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
++		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "updatedAt": "2023-03-11T00:00:00Z", "author": nil, "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
+ 	}
+ 	discussionsAll = []map[string]any{
+-		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
+-		{"number": 2, "title": "Discussion 2 title", "createdAt": "2023-02-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/2", "category": map[string]any{"name": "Questions"}},
+-		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
++		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "updatedAt": "2023-01-11T00:00:00Z", "author": map[string]any{"login": "user1"}, "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
++		{"number": 2, "title": "Discussion 2 title", "createdAt": "2023-02-01T00:00:00Z", "updatedAt": "2023-02-11T00:00:00Z", "author": map[string]any{"login": "user2"}, "url": "https://github.com/owner/repo/discussions/2", "category": map[string]any{"name": "Questions"}},
++		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "updatedAt": "2023-03-11T00:00:00Z", "author": nil, "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
+ 	}
+ 	mockResponseListAll = githubv4mock.DataResponse(map[string]any{
+ 		"repository": map[string]any{
+-			"discussions": map[string]any{"nodes": discussionsAll},
++			"discussions": map[string]any{
++				"nodes": discussionsAll,
++				"pageInfo": map[string]any{
++					"hasNextPage":     false,
++					"hasPreviousPage": false,
++					"startCursor":     "",
++					"endCursor":       "",
++				},
++				"totalCount": 3,
++			},
+ 		},
+ 	})
+ 	mockResponseListGeneral = githubv4mock.DataResponse(map[string]any{
+ 		"repository": map[string]any{
+-			"discussions": map[string]any{"nodes": discussionsGeneral},
++			"discussions": map[string]any{
++				"nodes": discussionsGeneral,
++				"pageInfo": map[string]any{
++					"hasNextPage":     true,
++					"hasPreviousPage": false,
++					"startCursor":     "Y3Vyc29yOjE=",
++					"endCursor":       "Y3Vyc29yOjM=",
++				},
++				"totalCount": 2,
++			},
+ 		},
+ 	})
+ 	mockErrorRepoNotFound = githubv4mock.ErrorResponse("repository not found")
+ )
+ 
++// discussionsPageResult is the object the paginated discussion tools return.
++type discussionsPageResult struct {
++	Discussions []*github.Discussion   `json:"discussions"`
++	Comments    []*github.IssueComment `json:"comments"`
++	Categories  []map[string]string    `json:"categories"`
++	PageInfo    struct {
++		HasNextPage     bool   `json:"hasNextPage"`
++		HasPreviousPage bool   `json:"hasPreviousPage"`
++		StartCursor     string `json:"startCursor"`
++		EndCursor       string `json:"endCursor"`
++	} `json:"pageInfo"`
++	TotalCount int `json:"totalCount"`
++}
++
+ func Test_ListDiscussions(t *testing.T) {
+ 	mockClient := githubv4.NewClient(nil)
+ 	// Verify tool definition and schema
+@@ -46,64 +78,84 @@ func Test_ListDiscussions(t *testing.T) {
+ 	assert.NotEmpty(t, toolDef.Description)
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "owner")
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "repo")
++	assert.Contains(t, toolDef.InputSchema.Properties, "perPage")
++	assert.Contains(t, toolDef.InputSchema.Properties, "after")
++	assert.Contains(t, toolDef.InputSchema.Properties, "orderBy")
++	assert.Contains(t, toolDef.InputSchema.Properties, "direction")
+ 	assert.ElementsMatch(t, toolDef.InputSchema.Required, []string{"owner", "repo"})
+ 
+-	// mock for the call to ListDiscussions without category filter
+-	var qDiscussions struct {
+-		Repository struct {
+-			Discussions struct {
+-				Nodes []struct {
+-					Number    githubv4.Int
+-					Title     githubv4.String
+-					CreatedAt githubv4.DateTime
+-					Category  struct {
+-						Name githubv4.String
+-					} `graphql:"category"`
+-					URL githubv4.String `graphql:"url"`
+-				}
+-			} `graphql:"discussions(first: 100)"`
+-		} `graphql:"repository(owner: $owner, name: $repo)"`
+-	}
++	qDiscussions := "query($after:String$first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
++	qDiscussionsFiltered := "query($after:String$categoryId:ID!$first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after, categoryId: $categoryId){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
++	qDiscussionsOrdered := "query($after:String$first:Int!$orderByDirection:OrderDirection!$orderByField:DiscussionOrderField!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after, orderBy: { field: $orderByField, direction: $orderByDirection }){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
++	qDiscussionsFilteredOrdered := "query($after:String$categoryId:ID!$first:Int!$orderByDirection:OrderDirection!$orderByField:DiscussionOrderField!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after, categoryId: $categoryId, orderBy: { field: $orderByField, direction: $orderByDirection }){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
+ 
+-	// mock for the call to get discussions with category filter
+-	var qDiscussionsFiltered struct {
+-		Repository struct {
+-			Discussions struct {
+-				Nodes []struct {
+-					Number    githubv4.Int
+-					Title     githubv4.String
+-					CreatedAt githubv4.DateTime
+-					Category  struct {
+-						Name githubv4.String
+-					} `graphql:"category"`
+-					URL githubv4.String `graphql:"url"`
+-				}
+-			} `graphql:"discussions(first: 100, categoryId: $categoryId)"`
+-		} `graphql:"repository(owner: $owner, name: $repo)"`
++	varsListAll := map[string]interface{}{
++		"owner": "owner",
++		"repo":  "repo",
++		"first": float64(30),
++		"after": (*string)(nil),
+ 	}
+ 
+-	varsListAll := map[string]interface{}{
+-		"owner": githubv4.String("owner"),
+-		"repo":  githubv4.String("repo"),
++	varsListPage := map[string]interface{}{
++		"owner": "owner",
++		"repo":  "repo",
++		"first": float64(2),
++		"after": "Y3Vyc29yOjE=",
+ 	}
+ 
+ 	varsRepoNotFound := map[string]interface{}{
+-		"owner": githubv4.String("owner"),
+-		"repo":  githubv4.String("nonexistent-repo"),
++		"owner": "owner",
++		"repo":  "nonexistent-repo",
++		"first": float64(30),
++		"after": (*string)(nil),
+ 	}
+ 
+ 	varsDiscussionsFiltered := map[string]interface{}{
+-		"owner":      githubv4.String("owner"),
+-		"repo":       githubv4.String("repo"),
+-		"categoryId": githubv4.ID("DIC_kwDOABC123"),
++		"owner":      "owner",
++		"repo":       "repo",
++		"categoryId": "DIC_kwDOABC123",
++		"first":      float64(30),
++		"after":      (*string)(nil),
++	}
++
++	varsOrderedByCreated := map[string]interface{}{
++		"owner":            "owner",
++		"repo":             "repo",
++		"orderByField":     "CREATED_AT",
++		"orderByDirection": "ASC",
++		"first":            float64(30),
++		"after":            (*string)(nil),
++	}
++
++	varsOrderedByUpdatedPage := map[string]interface{}{
++		"owner":            "owner",
++		"repo":             "repo",
++		"orderByField":     "UPDATED_AT",
++		"orderByDirection": "DESC",
++		"first":            float64(2),
++		"after":            "Y3Vyc29yOjE=",
++	}
++
++	varsFilteredOrdered := map[string]interface{}{
++		"owner":            "owner",
++		"repo":             "repo",
++		"categoryId":       "DIC_kwDOABC123",
++		"orderByField":     "UPDATED_AT",
++		"orderByDirection": "ASC",
++		"first":            float64(30),
++		"after":            (*string)(nil),
+ 	}
+ 
+ 	tests := []struct {
+-		name          string
+-		reqParams     map[string]interface{}
+-		expectError   bool
+-		errContains   string
+-		expectedCount int
++		name              string
++		reqParams         map[string]interface{}
++		matcher           githubv4mock.Matcher
++		expectError       bool
++		errContains       string
++		expectedCount     int
++		expectedTotal     int
++		expectedHasNext   bool
++		expectedEndCursor string
+ 	}{
+ 		{
+ 			name: "list all discussions without category filter",
+@@ -111,8 +163,9 @@ func Test_ListDiscussions(t *testing.T) {
+ 				"owner": "owner",
+ 				"repo":  "repo",
+ 			},
+-			expectError:   false,
++			matcher:       githubv4mock.NewQueryMatcher(qDiscussions, varsListAll, mockResponseListAll),
+ 			expectedCount: 3, // All discussions
++			expectedTotal: 3,
+ 		},
+ 		{
+ 			name: "filter by category ID",
+@@ -121,8 +174,115 @@ func Test_ListDiscussions(t *testing.T) {
+ 				"repo":     "repo",
+ 				"category": "DIC_kwDOABC123",
+ 			},
+-			expectError:   false,
+-			expectedCount: 2, // Only General discussions (matching the category ID)
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussionsFiltered, varsDiscussionsFiltered, mockResponseListGeneral),
++			expectedCount:     2, // Only General discussions (matching the category ID)
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
++		{
++			name: "perPage and after are sent as first and after",
++			reqParams: map[string]interface{}{
++				"owner":   "owner",
++				"repo":    "repo",
++				"perPage": float64(2),
++				"after":   "Y3Vyc29yOjE=",
++			},
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussions, varsListPage, mockResponseListGeneral),
++			expectedCount:     2,
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
++		{
++			name: "order by created at ascending",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"orderBy":   "CREATED_AT",
++				"direction": "ASC",
++			},
++			matcher:       githubv4mock.NewQueryMatcher(qDiscussionsOrdered, varsOrderedByCreated, mockResponseListAll),
++			expectedCount: 3,
++			expectedTotal: 3,
++		},
++		{
++			name: "order by updated at descending, with pagination",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"orderBy":   "UPDATED_AT",
++				"direction": "DESC",
++				"perPage":   float64(2),
++				"after":     "Y3Vyc29yOjE=",
++			},
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussionsOrdered, varsOrderedByUpdatedPage, mockResponseListGeneral),
++			expectedCount:     2,
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
++		{
++			name: "filter by category ID and order",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"category":  "DIC_kwDOABC123",
++				"orderBy":   "UPDATED_AT",
++				"direction": "ASC",
++			},
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussionsFilteredOrdered, varsFilteredOrdered, mockResponseListGeneral),
++			expectedCount:     2,
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
++		{
++			name: "orderBy without direction is ignored",
++			reqParams: map[string]interface{}{
++				"owner":   "owner",
++				"repo":    "repo",
++				"orderBy": "CREATED_AT",
++			},
++			matcher:       githubv4mock.NewQueryMatcher(qDiscussions, varsListAll, mockResponseListAll),
++			expectedCount: 3,
++			expectedTotal: 3,
++		},
++		{
++			name: "direction without orderBy is ignored",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"direction": "DESC",
++			},
++			matcher:       githubv4mock.NewQueryMatcher(qDiscussions, varsListAll, mockResponseListAll),
++			expectedCount: 3,
++			expectedTotal: 3,
++		},
++		{
++			name: "orderBy without direction is ignored with a category",
++			reqParams: map[string]interface{}{
++				"owner":    "owner",
++				"repo":     "repo",
++				"category": "DIC_kwDOABC123",
++				"orderBy":  "UPDATED_AT",
++			},
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussionsFiltered, varsDiscussionsFiltered, mockResponseListGeneral),
++			expectedCount:     2,
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
++		{
++			name: "perPage above maximum",
++			reqParams: map[string]interface{}{
++				"owner":   "owner",
++				"repo":    "repo",
++				"perPage": float64(101),
++			},
++			matcher:     githubv4mock.NewQueryMatcher(qDiscussions, varsListAll, mockResponseListAll),
++			expectError: true,
++			errContains: "perPage value 101 exceeds maximum of 100",
+ 		},
+ 		{
+ 			name: "repository not found error",
+@@ -130,6 +290,7 @@ func Test_ListDiscussions(t *testing.T) {
+ 				"owner": "owner",
+ 				"repo":  "nonexistent-repo",
+ 			},
++			matcher:     githubv4mock.NewQueryMatcher(qDiscussions, varsRepoNotFound, mockErrorRepoNotFound),
+ 			expectError: true,
+ 			errContains: "repository not found",
+ 		},
+@@ -137,22 +298,7 @@ func Test_ListDiscussions(t *testing.T) {
+ 
+ 	for _, tc := range tests {
+ 		t.Run(tc.name, func(t *testing.T) {
+-			var httpClient *http.Client
+-
+-			switch tc.name {
+-			case "list all discussions without category filter":
+-				// Simple case - no category filter
+-				matcher := githubv4mock.NewQueryMatcher(qDiscussions, varsListAll, mockResponseListAll)
+-				httpClient = githubv4mock.NewMockedHTTPClient(matcher)
+-			case "filter by category ID":
+-				// Simple case - category filter using category ID directly
+-				matcher := githubv4mock.NewQueryMatcher(qDiscussionsFiltered, varsDiscussionsFiltered, mockResponseListGeneral)
+-				httpClient = githubv4mock.NewMockedHTTPClient(matcher)
+-			case "repository not found error":
+-				matcher := githubv4mock.NewQueryMatcher(qDiscussions, varsRepoNotFound, mockErrorRepoNotFound)
+-				httpClient = githubv4mock.NewMockedHTTPClient(matcher)
+-			}
+-
++			httpClient := githubv4mock.NewMockedHTTPClient(tc.matcher)
+ 			gqlClient := githubv4.NewClient(httpClient)
+ 			_, handler := ListDiscussions(stubGetGQLClientFn(gqlClient), translations.NullTranslationHelper)
+ 
+@@ -166,16 +312,33 @@ func Test_ListDiscussions(t *testing.T) {
+ 				return
+ 			}
+ 			require.NoError(t, err)
++			require.False(t, res.IsError, text)
+ 
+-			var returnedDiscussions []*github.Discussion
+-			err = json.Unmarshal([]byte(text), &returnedDiscussions)
++			var result discussionsPageResult
++			err = json.Unmarshal([]byte(text), &result)
+ 			require.NoError(t, err)
+ 
+-			assert.Len(t, returnedDiscussions, tc.expectedCount, "Expected %d discussions, got %d", tc.expectedCount, len(returnedDiscussions))
++			assert.Len(t, result.Discussions, tc.expectedCount, "Expected %d discussions, got %d", tc.expectedCount, len(result.Discussions))
++			assert.Equal(t, tc.expectedTotal, result.TotalCount)
++			assert.Equal(t, tc.expectedHasNext, result.PageInfo.HasNextPage)
++			assert.Equal(t, tc.expectedEndCursor, result.PageInfo.EndCursor)
++
++			// Verify that updatedAt and the author's login are returned.
++			// The mocked discussion 3 has no author, as a deleted account has none.
++			for _, discussion := range result.Discussions {
++				require.NotNil(t, discussion.UpdatedAt, "Discussion should have updatedAt")
++				assert.False(t, discussion.UpdatedAt.IsZero(), "Discussion should have updatedAt")
++				if discussion.GetNumber() == 3 {
++					assert.Nil(t, discussion.User, "Discussion without author should have no user")
++					continue
++				}
++				require.NotNil(t, discussion.User, "Discussion should have user")
++				assert.Equal(t, fmt.Sprintf("user%d", discussion.GetNumber()), discussion.GetUser().GetLogin())
++			}
+ 
+ 			// Verify that all returned discussions have a category if filtered
+ 			if _, hasCategory := tc.reqParams["category"]; hasCategory {
+-				for _, discussion := range returnedDiscussions {
++				for _, discussion := range result.Discussions {
+ 					require.NotNil(t, discussion.DiscussionCategory, "Discussion should have category")
+ 					assert.NotEmpty(t, *discussion.DiscussionCategory.Name, "Discussion should have category name")
+ 				}
+@@ -285,24 +448,11 @@ func Test_GetDiscussionComments(t *testing.T) {
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "owner")
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "repo")
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "discussionNumber")
++	assert.Contains(t, toolDef.InputSchema.Properties, "perPage")
++	assert.Contains(t, toolDef.InputSchema.Properties, "after")
+ 	assert.ElementsMatch(t, toolDef.InputSchema.Required, []string{"owner", "repo", "discussionNumber"})
+ 
+-	var q struct {
+-		Repository struct {
+-			Discussion struct {
+-				Comments struct {
+-					Nodes []struct {
+-						Body githubv4.String
+-					}
+-				} `graphql:"comments(first:100)"`
+-			} `graphql:"discussion(number: $discussionNumber)"`
+-		} `graphql:"repository(owner: $owner, name: $repo)"`
+-	}
+-	vars := map[string]interface{}{
+-		"owner":            githubv4.String("owner"),
+-		"repo":             githubv4.String("repo"),
+-		"discussionNumber": githubv4.Int(1),
+-	}
++	q := "query($after:String$discussionNumber:Int!$first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussion(number: $discussionNumber){comments(first: $first, after: $after){nodes{body},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}}"
+ 	mockResponse := githubv4mock.DataResponse(map[string]any{
+ 		"repository": map[string]any{
+ 			"discussion": map[string]any{
+@@ -311,50 +461,92 @@ func Test_GetDiscussionComments(t *testing.T) {
+ 						{"body": "This is the first comment"},
+ 						{"body": "This is the second comment"},
+ 					},
++					"pageInfo": map[string]any{
++						"hasNextPage":     true,
++						"hasPreviousPage": false,
++						"startCursor":     "Y3Vyc29yOjE=",
++						"endCursor":       "Y3Vyc29yOjI=",
++					},
++					"totalCount": 5,
+ 				},
+ 			},
+ 		},
+ 	})
+-	matcher := githubv4mock.NewQueryMatcher(q, vars, mockResponse)
+-	httpClient := githubv4mock.NewMockedHTTPClient(matcher)
+-	gqlClient := githubv4.NewClient(httpClient)
+-	_, handler := GetDiscussionComments(stubGetGQLClientFn(gqlClient), translations.NullTranslationHelper)
+ 
+-	request := createMCPRequest(map[string]interface{}{
+-		"owner":            "owner",
+-		"repo":             "repo",
+-		"discussionNumber": int32(1),
+-	})
++	tests := []struct {
++		name      string
++		reqParams map[string]interface{}
++		vars      map[string]interface{}
++	}{
++		{
++			name: "default page",
++			reqParams: map[string]interface{}{
++				"owner":            "owner",
++				"repo":             "repo",
++				"discussionNumber": int32(1),
++			},
++			vars: map[string]interface{}{
++				"owner":            "owner",
++				"repo":             "repo",
++				"discussionNumber": float64(1),
++				"first":            float64(30),
++				"after":            (*string)(nil),
++			},
++		},
++		{
++			name: "perPage and after",
++			reqParams: map[string]interface{}{
++				"owner":            "owner",
++				"repo":             "repo",
++				"discussionNumber": int32(1),
++				"perPage":          float64(2),
++				"after":            "Y3Vyc29yOjA=",
++			},
++			vars: map[string]interface{}{
++				"owner":            "owner",
++				"repo":             "repo",
++				"discussionNumber": float64(1),
++				"first":            float64(2),
++				"after":            "Y3Vyc29yOjA=",
++			},
++		},
++	}
+ 
+-	result, err := handler(context.Background(), request)
+-	require.NoError(t, err)
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			matcher := githubv4mock.NewQueryMatcher(q, tc.vars, mockResponse)
++			httpClient := githubv4mock.NewMockedHTTPClient(matcher)
++			gqlClient := githubv4.NewClient(httpClient)
++			_, handler := GetDiscussionComments(stubGetGQLClientFn(gqlClient), translations.NullTranslationHelper)
++
++			result, err := handler(context.Background(), createMCPRequest(tc.reqParams))
++			require.NoError(t, err)
+ 
+-	textContent := getTextResult(t, result)
++			textContent := getTextResult(t, result)
++			require.False(t, result.IsError, textContent.Text)
+ 
+-	var returnedComments []*github.IssueComment
+-	err = json.Unmarshal([]byte(textContent.Text), &returnedComments)
+-	require.NoError(t, err)
+-	assert.Len(t, returnedComments, 2)
+-	expectedBodies := []string{"This is the first comment", "This is the second comment"}
+-	for i, comment := range returnedComments {
+-		assert.Equal(t, expectedBodies[i], *comment.Body)
++			var out discussionsPageResult
++			require.NoError(t, json.Unmarshal([]byte(textContent.Text), &out))
++			assert.Len(t, out.Comments, 2)
++			expectedBodies := []string{"This is the first comment", "This is the second comment"}
++			for i, comment := range out.Comments {
++				assert.Equal(t, expectedBodies[i], *comment.Body)
++			}
++			assert.Equal(t, 5, out.TotalCount)
++			assert.True(t, out.PageInfo.HasNextPage)
++			assert.False(t, out.PageInfo.HasPreviousPage)
++			assert.Equal(t, "Y3Vyc29yOjE=", out.PageInfo.StartCursor)
++			assert.Equal(t, "Y3Vyc29yOjI=", out.PageInfo.EndCursor)
++		})
+ 	}
+ }
+ 
+ func Test_ListDiscussionCategories(t *testing.T) {
+-	var q struct {
+-		Repository struct {
+-			DiscussionCategories struct {
+-				Nodes []struct {
+-					ID   githubv4.ID
+-					Name githubv4.String
+-				}
+-			} `graphql:"discussionCategories(first: 100)"`
+-		} `graphql:"repository(owner: $owner, name: $repo)"`
+-	}
++	q := "query($first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussionCategories(first: $first){nodes{id,name},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
+ 	vars := map[string]interface{}{
+-		"owner": githubv4.String("owner"),
+-		"repo":  githubv4.String("repo"),
++		"owner": "owner",
++		"repo":  "repo",
++		"first": float64(25),
+ 	}
+ 	mockResp := githubv4mock.DataResponse(map[string]any{
+ 		"repository": map[string]any{
+@@ -363,6 +555,13 @@ func Test_ListDiscussionCategories(t *testing.T) {
+ 					{"id": "123", "name": "CategoryOne"},
+ 					{"id": "456", "name": "CategoryTwo"},
+ 				},
++				"pageInfo": map[string]any{
++					"hasNextPage":     false,
++					"hasPreviousPage": false,
++					"startCursor":     "Y3Vyc29yOjE=",
++					"endCursor":       "Y3Vyc29yOjI=",
++				},
++				"totalCount": 2,
+ 			},
+ 		},
+ 	})
+@@ -375,6 +574,9 @@ func Test_ListDiscussionCategories(t *testing.T) {
+ 	assert.NotEmpty(t, tool.Description)
+ 	assert.Contains(t, tool.InputSchema.Properties, "owner")
+ 	assert.Contains(t, tool.InputSchema.Properties, "repo")
++	for _, removed := range []string{"first", "last", "after", "before"} {
++		assert.NotContains(t, tool.InputSchema.Properties, removed)
++	}
+ 	assert.ElementsMatch(t, tool.InputSchema.Required, []string{"owner", "repo"})
+ 
+ 	request := createMCPRequest(map[string]interface{}{"owner": "owner", "repo": "repo"})
+@@ -382,11 +584,15 @@ func Test_ListDiscussionCategories(t *testing.T) {
+ 	require.NoError(t, err)
+ 
+ 	text := getTextResult(t, result).Text
+-	var categories []map[string]string
+-	require.NoError(t, json.Unmarshal([]byte(text), &categories))
+-	assert.Len(t, categories, 2)
+-	assert.Equal(t, "123", categories[0]["id"])
+-	assert.Equal(t, "CategoryOne", categories[0]["name"])
+-	assert.Equal(t, "456", categories[1]["id"])
+-	assert.Equal(t, "CategoryTwo", categories[1]["name"])
++	require.False(t, result.IsError, text)
++	var out discussionsPageResult
++	require.NoError(t, json.Unmarshal([]byte(text), &out))
++	assert.Len(t, out.Categories, 2)
++	assert.Equal(t, "123", out.Categories[0]["id"])
++	assert.Equal(t, "CategoryOne", out.Categories[0]["name"])
++	assert.Equal(t, "456", out.Categories[1]["id"])
++	assert.Equal(t, "CategoryTwo", out.Categories[1]["name"])
++	assert.Equal(t, 2, out.TotalCount)
++	assert.False(t, out.PageInfo.HasNextPage)
++	assert.Equal(t, "Y3Vyc29yOjI=", out.PageInfo.EndCursor)
+ }
+diff --git a/pkg/github/helper_test.go b/pkg/github/helper_test.go
+index bc1ae41..14cd3d4 100644
+--- a/pkg/github/helper_test.go
++++ b/pkg/github/helper_test.go
+@@ -1,3 +1,4 @@
++//declscope:shared // a fixture: tests of every tool file build requests and mocks with these helpers
+ package github
+ 
+ import (
+@@ -54,6 +55,10 @@ func expectRequestBody(t *testing.T, expectedRequestBody any) *partialMock {
+ 	}
+ }
+ 
++// partialMock checks a request against the expectations it holds before
++// passing it to a response handler.
++//
++//declscope:private // tests build it through expect* and use only its andThen method
+ type partialMock struct {
+ 	t *testing.T
+ 
+@@ -161,115 +166,3 @@ func getBlobResourceResult(t *testing.T, result *mcp.CallToolResult) mcp.BlobRes
+ 	require.IsType(t, mcp.BlobResourceContents{}, resource.Resource)
+ 	return resource.Resource.(mcp.BlobResourceContents)
+ }
+-
+-func TestOptionalParamOK(t *testing.T) {
+-	tests := []struct {
+-		name        string
+-		args        map[string]interface{}
+-		paramName   string
+-		expectedVal interface{}
+-		expectedOk  bool
+-		expectError bool
+-		errorMsg    string
+-	}{
+-		{
+-			name:        "present and correct type (string)",
+-			args:        map[string]interface{}{"myParam": "hello"},
+-			paramName:   "myParam",
+-			expectedVal: "hello",
+-			expectedOk:  true,
+-			expectError: false,
+-		},
+-		{
+-			name:        "present and correct type (bool)",
+-			args:        map[string]interface{}{"myParam": true},
+-			paramName:   "myParam",
+-			expectedVal: true,
+-			expectedOk:  true,
+-			expectError: false,
+-		},
+-		{
+-			name:        "present and correct type (number)",
+-			args:        map[string]interface{}{"myParam": float64(123)},
+-			paramName:   "myParam",
+-			expectedVal: float64(123),
+-			expectedOk:  true,
+-			expectError: false,
+-		},
+-		{
+-			name:        "present but wrong type (string expected, got bool)",
+-			args:        map[string]interface{}{"myParam": true},
+-			paramName:   "myParam",
+-			expectedVal: "",   // Zero value for string
+-			expectedOk:  true, // ok is true because param exists
+-			expectError: true,
+-			errorMsg:    "parameter myParam is not of type string, is bool",
+-		},
+-		{
+-			name:        "present but wrong type (bool expected, got string)",
+-			args:        map[string]interface{}{"myParam": "true"},
+-			paramName:   "myParam",
+-			expectedVal: false, // Zero value for bool
+-			expectedOk:  true,  // ok is true because param exists
+-			expectError: true,
+-			errorMsg:    "parameter myParam is not of type bool, is string",
+-		},
+-		{
+-			name:        "parameter not present",
+-			args:        map[string]interface{}{"anotherParam": "value"},
+-			paramName:   "myParam",
+-			expectedVal: "", // Zero value for string
+-			expectedOk:  false,
+-			expectError: false,
+-		},
+-	}
+-
+-	for _, tc := range tests {
+-		t.Run(tc.name, func(t *testing.T) {
+-			request := createMCPRequest(tc.args)
+-
+-			// Test with string type assertion
+-			if _, isString := tc.expectedVal.(string); isString || tc.errorMsg == "parameter myParam is not of type string, is bool" {
+-				val, ok, err := OptionalParamOK[string](request, tc.paramName)
+-				if tc.expectError {
+-					require.Error(t, err)
+-					assert.Contains(t, err.Error(), tc.errorMsg)
+-					assert.Equal(t, tc.expectedOk, ok)   // Check ok even on error
+-					assert.Equal(t, tc.expectedVal, val) // Check zero value on error
+-				} else {
+-					require.NoError(t, err)
+-					assert.Equal(t, tc.expectedOk, ok)
+-					assert.Equal(t, tc.expectedVal, val)
+-				}
+-			}
+-
+-			// Test with bool type assertion
+-			if _, isBool := tc.expectedVal.(bool); isBool || tc.errorMsg == "parameter myParam is not of type bool, is string" {
+-				val, ok, err := OptionalParamOK[bool](request, tc.paramName)
+-				if tc.expectError {
+-					require.Error(t, err)
+-					assert.Contains(t, err.Error(), tc.errorMsg)
+-					assert.Equal(t, tc.expectedOk, ok)   // Check ok even on error
+-					assert.Equal(t, tc.expectedVal, val) // Check zero value on error
+-				} else {
+-					require.NoError(t, err)
+-					assert.Equal(t, tc.expectedOk, ok)
+-					assert.Equal(t, tc.expectedVal, val)
+-				}
+-			}
+-
+-			// Test with float64 type assertion (for number case)
+-			if _, isFloat := tc.expectedVal.(float64); isFloat {
+-				val, ok, err := OptionalParamOK[float64](request, tc.paramName)
+-				if tc.expectError {
+-					// This case shouldn't happen for float64 in the defined tests
+-					require.Fail(t, "Unexpected error case for float64")
+-				} else {
+-					require.NoError(t, err)
+-					assert.Equal(t, tc.expectedOk, ok)
+-					assert.Equal(t, tc.expectedVal, val)
+-				}
+-			}
+-		})
+-	}
+-}
+diff --git a/pkg/github/issues.go b/pkg/github/issues.go
+index 29d32bd..80a150a 100644
+--- a/pkg/github/issues.go
++++ b/pkg/github/issues.go
+@@ -630,8 +630,8 @@ func GetIssueComments(getClient GetClientFn, t translations.TranslationHelperFun
+ 
+ 			opts := &github.IssueListCommentsOptions{
+ 				ListOptions: github.ListOptions{
+-					Page:    pagination.page,
+-					PerPage: pagination.perPage,
++					Page:    pagination.Page,
++					PerPage: pagination.PerPage,
+ 				},
+ 			}
+ 
+diff --git a/pkg/github/notifications.go b/pkg/github/notifications.go
+index a41edaf..fdd4180 100644
+--- a/pkg/github/notifications.go
++++ b/pkg/github/notifications.go
+@@ -88,8 +88,8 @@ func ListNotifications(getClient GetClientFn, t translations.TranslationHelperFu
+ 				All:           filter == FilterIncludeRead,
+ 				Participating: filter == FilterOnlyParticipating,
+ 				ListOptions: github.ListOptions{
+-					Page:    paginationParams.page,
+-					PerPage: paginationParams.perPage,
++					Page:    paginationParams.Page,
++					PerPage: paginationParams.PerPage,
+ 				},
+ 			}
+ 
+diff --git a/pkg/github/pagination.go b/pkg/github/pagination.go
+new file mode 100644
+index 0000000..205d6cb
+--- /dev/null
++++ b/pkg/github/pagination.go
+@@ -0,0 +1,167 @@
++package github
++
++import (
++	"fmt"
++
++	"github.com/mark3labs/mcp-go/mcp"
++	"github.com/shurcooL/githubv4"
++)
++
++// DefaultGraphQLPageSize is the number of items a GraphQL tool requests when
++// the caller does not set "perPage".
++//
++//declscope:ignore qualify // public API name fixed by the request; "page" names pagination, but no vocabulary entry says so
++const DefaultGraphQLPageSize = 30
++
++// WithPagination returns a ToolOption that adds "page" and "perPage" parameters to the tool.
++// The "page" parameter is optional, min 1.
++// The "perPage" parameter is optional, min 1, max 100. If unset, defaults to 30.
++// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
++func WithPagination() mcp.ToolOption {
++	return func(tool *mcp.Tool) {
++		withPaginationPage(tool)
++		withPaginationPerPage(tool)
++	}
++}
++
++// WithUnifiedPagination returns a ToolOption that adds "page", "perPage" and "after"
++// parameters to the tool. It is for GraphQL tools that accept page/perPage
++// and convert them to a cursor internally.
++func WithUnifiedPagination() mcp.ToolOption {
++	return func(tool *mcp.Tool) {
++		withPaginationPage(tool)
++		withPaginationPerPage(tool)
++		withPaginationAfter(tool)
++	}
++}
++
++// WithCursorPagination returns a ToolOption that adds "perPage" and "after"
++// parameters to the tool, for cursor-based (GraphQL) pagination.
++// https://docs.github.com/en/graphql/reference/objects#connection
++func WithCursorPagination() mcp.ToolOption {
++	return func(tool *mcp.Tool) {
++		withPaginationPerPage(tool)
++		withPaginationAfter(tool)
++	}
++}
++
++// PaginationParams holds the REST pagination parameters, plus an optional cursor.
++type PaginationParams struct {
++	Page    int
++	PerPage int
++	After   string
++}
++
++// OptionalPaginationParams returns the "page", "perPage" and "after" parameters from the request,
++// or their default values if not present, "page" default is 1, "perPage" default is 30.
++// In future, we may want to make the default values configurable, or even have this
++// function returned from `withPagination`, where the defaults are provided alongside
++// the min/max values.
++func OptionalPaginationParams(r mcp.CallToolRequest) (PaginationParams, error) {
++	page, err := OptionalIntParamWithDefault(r, "page", 1)
++	if err != nil {
++		return PaginationParams{}, err
++	}
++	perPage, err := OptionalIntParamWithDefault(r, "perPage", 30)
++	if err != nil {
++		return PaginationParams{}, err
++	}
++	after, err := OptionalParam[string](r, "after")
++	if err != nil {
++		return PaginationParams{}, err
++	}
++	return PaginationParams{
++		Page:    page,
++		PerPage: perPage,
++		After:   after,
++	}, nil
++}
++
++// ToGraphQLParams converts REST pagination parameters to GraphQL parameters.
++// If After is set, it is used as the cursor. Page is not used.
++func (p PaginationParams) ToGraphQLParams() (*GraphQLPaginationParams, error) {
++	return CursorPaginationParams{PerPage: p.PerPage, After: p.After}.ToGraphQLParams()
++}
++
++// CursorPaginationParams holds cursor-only pagination parameters, without a page number.
++type CursorPaginationParams struct {
++	PerPage int
++	After   string
++}
++
++// OptionalCursorPaginationParams returns the "perPage" and "after" parameters from the request.
++// "perPage" defaults to DefaultGraphQLPageSize, and "after" to no cursor.
++func OptionalCursorPaginationParams(r mcp.CallToolRequest) (CursorPaginationParams, error) {
++	perPage, err := OptionalIntParamWithDefault(r, "perPage", DefaultGraphQLPageSize)
++	if err != nil {
++		return CursorPaginationParams{}, err
++	}
++	after, err := OptionalParam[string](r, "after")
++	if err != nil {
++		return CursorPaginationParams{}, err
++	}
++	return CursorPaginationParams{
++		PerPage: perPage,
++		After:   after,
++	}, nil
++}
++
++// ToGraphQLParams converts cursor pagination parameters to GraphQL parameters.
++// First is PerPage, and After is nil when there is no cursor.
++func (p CursorPaginationParams) ToGraphQLParams() (*GraphQLPaginationParams, error) {
++	if p.PerPage > 100 {
++		return nil, fmt.Errorf("perPage value %d exceeds maximum of 100", p.PerPage)
++	}
++	if p.PerPage < 0 {
++		return nil, fmt.Errorf("perPage value %d cannot be negative", p.PerPage)
++	}
++	first := int32(p.PerPage)
++
++	var after *string
++	if p.After != "" {
++		after = &p.After
++	}
++
++	return &GraphQLPaginationParams{
++		First: &first,
++		After: after,
++	}, nil
++}
++
++// GraphQLPaginationParams holds the "first" and "after" arguments of a GraphQL connection.
++type GraphQLPaginationParams struct {
++	First *int32
++	After *string
++}
++
++// paginationPageInfo is the pageInfo of a GraphQL connection, both as queried
++// and as returned to the caller.
++//
++//declscope:shared // discussions.go queries it on each connection it pages through
++type paginationPageInfo struct {
++	HasNextPage     githubv4.Boolean `json:"hasNextPage"`
++	HasPreviousPage githubv4.Boolean `json:"hasPreviousPage"`
++	StartCursor     githubv4.String  `json:"startCursor"`
++	EndCursor       githubv4.String  `json:"endCursor"`
++}
++
++func withPaginationPage(tool *mcp.Tool) {
++	mcp.WithNumber("page",
++		mcp.Description("Page number for pagination (min 1)"),
++		mcp.Min(1),
++	)(tool)
++}
++
++func withPaginationPerPage(tool *mcp.Tool) {
++	mcp.WithNumber("perPage",
++		mcp.Description("Results per page for pagination (min 1, max 100)"),
++		mcp.Min(1),
++		mcp.Max(100),
++	)(tool)
++}
++
++func withPaginationAfter(tool *mcp.Tool) {
++	mcp.WithString("after",
++		mcp.Description("Cursor for pagination. Use the endCursor from the previous page's PageInfo for GraphQL APIs."),
++	)(tool)
++}
+diff --git a/pkg/github/pagination_test.go b/pkg/github/pagination_test.go
+new file mode 100644
+index 0000000..2d9e4e1
+--- /dev/null
++++ b/pkg/github/pagination_test.go
+@@ -0,0 +1,260 @@
++package github
++
++import (
++	"testing"
++
++	"github.com/mark3labs/mcp-go/mcp"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestOptionalPaginationParams(t *testing.T) {
++	tests := []struct {
++		name        string
++		params      map[string]any
++		expected    PaginationParams
++		expectError bool
++	}{
++		{
++			name:   "no pagination parameters, default values",
++			params: map[string]any{},
++			expected: PaginationParams{
++				Page:    1,
++				PerPage: 30,
++			},
++			expectError: false,
++		},
++		{
++			name: "page parameter, default perPage",
++			params: map[string]any{
++				"page": float64(2),
++			},
++			expected: PaginationParams{
++				Page:    2,
++				PerPage: 30,
++			},
++			expectError: false,
++		},
++		{
++			name: "perPage parameter, default page",
++			params: map[string]any{
++				"perPage": float64(50),
++			},
++			expected: PaginationParams{
++				Page:    1,
++				PerPage: 50,
++			},
++			expectError: false,
++		},
++		{
++			name: "page and perPage parameters",
++			params: map[string]any{
++				"page":    float64(2),
++				"perPage": float64(50),
++			},
++			expected: PaginationParams{
++				Page:    2,
++				PerPage: 50,
++			},
++			expectError: false,
++		},
++		{
++			name: "after parameter",
++			params: map[string]any{
++				"after": "cursor123",
++			},
++			expected: PaginationParams{
++				Page:    1,
++				PerPage: 30,
++				After:   "cursor123",
++			},
++			expectError: false,
++		},
++		{
++			name: "invalid page parameter",
++			params: map[string]any{
++				"page": "not-a-number",
++			},
++			expected:    PaginationParams{},
++			expectError: true,
++		},
++		{
++			name: "invalid perPage parameter",
++			params: map[string]any{
++				"perPage": "not-a-number",
++			},
++			expected:    PaginationParams{},
++			expectError: true,
++		},
++		{
++			name: "invalid after parameter",
++			params: map[string]any{
++				"after": float64(1),
++			},
++			expected:    PaginationParams{},
++			expectError: true,
++		},
++	}
++
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			request := createMCPRequest(tc.params)
++			result, err := OptionalPaginationParams(request)
++
++			if tc.expectError {
++				assert.Error(t, err)
++			} else {
++				assert.NoError(t, err)
++				assert.Equal(t, tc.expected, result)
++			}
++		})
++	}
++}
++
++func TestOptionalCursorPaginationParams(t *testing.T) {
++	tests := []struct {
++		name        string
++		params      map[string]any
++		expected    CursorPaginationParams
++		expectError bool
++	}{
++		{
++			name:     "no pagination parameters, default values",
++			params:   map[string]any{},
++			expected: CursorPaginationParams{PerPage: DefaultGraphQLPageSize},
++		},
++		{
++			name:     "perPage and after parameters",
++			params:   map[string]any{"perPage": float64(10), "after": "cursor123"},
++			expected: CursorPaginationParams{PerPage: 10, After: "cursor123"},
++		},
++		{
++			name:     "page parameter is ignored",
++			params:   map[string]any{"page": float64(3)},
++			expected: CursorPaginationParams{PerPage: DefaultGraphQLPageSize},
++		},
++		{
++			name:        "invalid perPage parameter",
++			params:      map[string]any{"perPage": "not-a-number"},
++			expectError: true,
++		},
++		{
++			name:        "invalid after parameter",
++			params:      map[string]any{"after": float64(1)},
++			expectError: true,
++		},
++	}
++
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			result, err := OptionalCursorPaginationParams(createMCPRequest(tc.params))
++			if tc.expectError {
++				assert.Error(t, err)
++				return
++			}
++			require.NoError(t, err)
++			assert.Equal(t, tc.expected, result)
++		})
++	}
++}
++
++func TestCursorPaginationParams_ToGraphQLParams(t *testing.T) {
++	int32Ptr := func(v int32) *int32 { return &v }
++	stringPtr := func(v string) *string { return &v }
++
++	tests := []struct {
++		name        string
++		params      CursorPaginationParams
++		expected    *GraphQLPaginationParams
++		errContains string
++	}{
++		{
++			name:     "no cursor",
++			params:   CursorPaginationParams{PerPage: 30},
++			expected: &GraphQLPaginationParams{First: int32Ptr(30)},
++		},
++		{
++			name:     "with cursor",
++			params:   CursorPaginationParams{PerPage: 100, After: "cursor123"},
++			expected: &GraphQLPaginationParams{First: int32Ptr(100), After: stringPtr("cursor123")},
++		},
++		{
++			name:        "perPage above maximum",
++			params:      CursorPaginationParams{PerPage: 101},
++			errContains: "perPage value 101 exceeds maximum of 100",
++		},
++		{
++			name:        "negative perPage",
++			params:      CursorPaginationParams{PerPage: -1},
++			errContains: "perPage value -1 cannot be negative",
++		},
++	}
++
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			result, err := tc.params.ToGraphQLParams()
++			if tc.errContains != "" {
++				require.Error(t, err)
++				assert.EqualError(t, err, tc.errContains)
++				return
++			}
++			require.NoError(t, err)
++			assert.Equal(t, tc.expected, result)
++		})
++	}
++}
++
++func TestPaginationParams_ToGraphQLParams(t *testing.T) {
++	result, err := PaginationParams{Page: 3, PerPage: 50, After: "cursor123"}.ToGraphQLParams()
++	require.NoError(t, err)
++	require.NotNil(t, result.First)
++	assert.Equal(t, int32(50), *result.First)
++	require.NotNil(t, result.After)
++	assert.Equal(t, "cursor123", *result.After)
++
++	result, err = PaginationParams{Page: 2, PerPage: 20}.ToGraphQLParams()
++	require.NoError(t, err)
++	assert.Equal(t, int32(20), *result.First)
++	assert.Nil(t, result.After)
++
++	_, err = PaginationParams{Page: 1, PerPage: 150}.ToGraphQLParams()
++	assert.EqualError(t, err, "perPage value 150 exceeds maximum of 100")
++}
++
++func TestPaginationToolOptions(t *testing.T) {
++	tests := []struct {
++		name     string
++		option   mcp.ToolOption
++		expected []string
++	}{
++		{name: "WithPagination", option: WithPagination(), expected: []string{"page", "perPage"}},
++		{name: "WithCursorPagination", option: WithCursorPagination(), expected: []string{"perPage", "after"}},
++		{name: "WithUnifiedPagination", option: WithUnifiedPagination(), expected: []string{"page", "perPage", "after"}},
++	}
++
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			tool := mcp.NewTool("test", tc.option)
++			props := tool.InputSchema.Properties
++			assert.Len(t, props, len(tc.expected))
++			for _, name := range tc.expected {
++				assert.Contains(t, props, name)
++			}
++			assert.Empty(t, tool.InputSchema.Required)
++
++			if perPage, ok := props["perPage"].(map[string]any); assert.True(t, ok) {
++				assert.Equal(t, "Results per page for pagination (min 1, max 100)", perPage["description"])
++				assert.Equal(t, float64(1), perPage["minimum"])
++				assert.Equal(t, float64(100), perPage["maximum"])
++			}
++			if after, ok := props["after"].(map[string]any); ok {
++				assert.Equal(t, "string", after["type"])
++				assert.Equal(t, "Cursor for pagination. Use the endCursor from the previous page's PageInfo for GraphQL APIs.", after["description"])
++			}
++			if page, ok := props["page"].(map[string]any); ok {
++				assert.Equal(t, "Page number for pagination (min 1)", page["description"])
++				assert.Equal(t, float64(1), page["minimum"])
++			}
++		})
++	}
++}
+diff --git a/pkg/github/pullrequests.go b/pkg/github/pullrequests.go
+index d98dc33..47b7c6b 100644
+--- a/pkg/github/pullrequests.go
++++ b/pkg/github/pullrequests.go
+@@ -403,8 +403,8 @@ func ListPullRequests(getClient GetClientFn, t translations.TranslationHelperFun
+ 				Sort:      sort,
+ 				Direction: direction,
+ 				ListOptions: github.ListOptions{
+-					PerPage: pagination.perPage,
+-					Page:    pagination.page,
++					PerPage: pagination.PerPage,
++					Page:    pagination.Page,
+ 				},
+ 			}
+ 
+@@ -622,8 +622,8 @@ func GetPullRequestFiles(getClient GetClientFn, t translations.TranslationHelper
+ 				return nil, fmt.Errorf("failed to get GitHub client: %w", err)
+ 			}
+ 			opts := &github.ListOptions{
+-				PerPage: pagination.perPage,
+-				Page:    pagination.page,
++				PerPage: pagination.PerPage,
++				Page:    pagination.Page,
+ 			}
+ 			files, resp, err := client.PullRequests.ListFiles(ctx, owner, repo, pullNumber, opts)
+ 			if err != nil {
+diff --git a/pkg/github/repositories.go b/pkg/github/repositories.go
+index 2e56c86..ecd36d7 100644
+--- a/pkg/github/repositories.go
++++ b/pkg/github/repositories.go
+@@ -58,8 +58,8 @@ func GetCommit(getClient GetClientFn, t translations.TranslationHelperFunc) (too
+ 			}
+ 
+ 			opts := &github.ListOptions{
+-				Page:    pagination.page,
+-				PerPage: pagination.perPage,
++				Page:    pagination.Page,
++				PerPage: pagination.PerPage,
+ 			}
+ 
+ 			client, err := getClient(ctx)
+@@ -139,7 +139,7 @@ func ListCommits(getClient GetClientFn, t translations.TranslationHelperFunc) (t
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
+ 			// Set default perPage to 30 if not provided
+-			perPage := pagination.perPage
++			perPage := pagination.PerPage
+ 			if perPage == 0 {
+ 				perPage = 30
+ 			}
+@@ -147,7 +147,7 @@ func ListCommits(getClient GetClientFn, t translations.TranslationHelperFunc) (t
+ 				SHA:    sha,
+ 				Author: author,
+ 				ListOptions: github.ListOptions{
+-					Page:    pagination.page,
++					Page:    pagination.Page,
+ 					PerPage: perPage,
+ 				},
+ 			}
+@@ -217,8 +217,8 @@ func ListBranches(getClient GetClientFn, t translations.TranslationHelperFunc) (
+ 
+ 			opts := &github.BranchListOptions{
+ 				ListOptions: github.ListOptions{
+-					Page:    pagination.page,
+-					PerPage: pagination.perPage,
++					Page:    pagination.Page,
++					PerPage: pagination.PerPage,
+ 				},
+ 			}
+ 
+@@ -1198,8 +1198,8 @@ func ListTags(getClient GetClientFn, t translations.TranslationHelperFunc) (tool
+ 			}
+ 
+ 			opts := &github.ListOptions{
+-				Page:    pagination.page,
+-				PerPage: pagination.perPage,
++				Page:    pagination.Page,
++				PerPage: pagination.PerPage,
+ 			}
+ 
+ 			client, err := getClient(ctx)
+diff --git a/pkg/github/search.go b/pkg/github/search.go
+index 04a1fac..476ac01 100644
+--- a/pkg/github/search.go
++++ b/pkg/github/search.go
+@@ -39,8 +39,8 @@ func SearchRepositories(getClient GetClientFn, t translations.TranslationHelperF
+ 
+ 			opts := &github.SearchOptions{
+ 				ListOptions: github.ListOptions{
+-					Page:    pagination.page,
+-					PerPage: pagination.perPage,
++					Page:    pagination.Page,
++					PerPage: pagination.PerPage,
+ 				},
+ 			}
+ 
+@@ -83,7 +83,7 @@ func SearchCode(getClient GetClientFn, t translations.TranslationHelperFunc) (to
+ 				Title:        t("TOOL_SEARCH_CODE_USER_TITLE", "Search code"),
+ 				ReadOnlyHint: ToBoolPtr(true),
+ 			}),
+-			mcp.WithString("q",
++			mcp.WithString("query",
+ 				mcp.Required(),
+ 				mcp.Description("Search query using GitHub code search syntax"),
+ 			),
+@@ -97,7 +97,7 @@ func SearchCode(getClient GetClientFn, t translations.TranslationHelperFunc) (to
+ 			WithPagination(),
+ 		),
+ 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+-			query, err := RequiredParam[string](request, "q")
++			query, err := RequiredParam[string](request, "query")
+ 			if err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
+@@ -118,8 +118,8 @@ func SearchCode(getClient GetClientFn, t translations.TranslationHelperFunc) (to
+ 				Sort:  sort,
+ 				Order: order,
+ 				ListOptions: github.ListOptions{
+-					PerPage: pagination.perPage,
+-					Page:    pagination.page,
++					PerPage: pagination.PerPage,
++					Page:    pagination.Page,
+ 				},
+ 			}
+ 
+@@ -193,8 +193,8 @@ func userOrOrgHandler(accountType string, getClient GetClientFn) server.ToolHand
+ 			Sort:  sort,
+ 			Order: order,
+ 			ListOptions: github.ListOptions{
+-				PerPage: pagination.perPage,
+-				Page:    pagination.page,
++				PerPage: pagination.PerPage,
++				Page:    pagination.Page,
+ 			},
+ 		}
+ 
+diff --git a/pkg/github/search_test.go b/pkg/github/search_test.go
+index 21f7a0c..9ea8e71 100644
+--- a/pkg/github/search_test.go
++++ b/pkg/github/search_test.go
+@@ -173,12 +173,12 @@ func Test_SearchCode(t *testing.T) {
+ 
+ 	assert.Equal(t, "search_code", tool.Name)
+ 	assert.NotEmpty(t, tool.Description)
+-	assert.Contains(t, tool.InputSchema.Properties, "q")
++	assert.Contains(t, tool.InputSchema.Properties, "query")
+ 	assert.Contains(t, tool.InputSchema.Properties, "sort")
+ 	assert.Contains(t, tool.InputSchema.Properties, "order")
+ 	assert.Contains(t, tool.InputSchema.Properties, "perPage")
+ 	assert.Contains(t, tool.InputSchema.Properties, "page")
+-	assert.ElementsMatch(t, tool.InputSchema.Required, []string{"q"})
++	assert.ElementsMatch(t, tool.InputSchema.Required, []string{"query"})
+ 
+ 	// Setup mock search results
+ 	mockSearchResult := &github.CodeSearchResult{
+@@ -227,7 +227,7 @@ func Test_SearchCode(t *testing.T) {
+ 				),
+ 			),
+ 			requestArgs: map[string]interface{}{
+-				"q":       "fmt.Println language:go",
++				"query":   "fmt.Println language:go",
+ 				"sort":    "indexed",
+ 				"order":   "desc",
+ 				"page":    float64(1),
+@@ -251,7 +251,7 @@ func Test_SearchCode(t *testing.T) {
+ 				),
+ 			),
+ 			requestArgs: map[string]interface{}{
+-				"q": "fmt.Println language:go",
++				"query": "fmt.Println language:go",
+ 			},
+ 			expectError:    false,
+ 			expectedResult: mockSearchResult,
+@@ -268,7 +268,7 @@ func Test_SearchCode(t *testing.T) {
+ 				),
+ 			),
+ 			requestArgs: map[string]interface{}{
+-				"q": "invalid:query",
++				"query": "invalid:query",
+ 			},
+ 			expectError:    true,
+ 			expectedErrMsg: "failed to search code",
+diff --git a/pkg/github/search_utils.go b/pkg/github/search_utils.go
+index 5dd4804..a6ff1f7 100644
+--- a/pkg/github/search_utils.go
++++ b/pkg/github/search_utils.go
+@@ -56,8 +56,8 @@ func searchHandler(
+ 		Sort:  sort,
+ 		Order: order,
+ 		ListOptions: github.ListOptions{
+-			Page:    pagination.page,
+-			PerPage: pagination.perPage,
++			Page:    pagination.Page,
++			PerPage: pagination.PerPage,
+ 		},
+ 	}
+ 
+diff --git a/pkg/github/server.go b/pkg/github/server.go
+index ea476e3..0b7baf7 100644
+--- a/pkg/github/server.go
++++ b/pkg/github/server.go
+@@ -174,50 +174,6 @@ func OptionalStringArrayParam(r mcp.CallToolRequest, p string) ([]string, error)
+ 	}
+ }
+ 
+-// WithPagination returns a ToolOption that adds "page" and "perPage" parameters to the tool.
+-// The "page" parameter is optional, min 1.
+-// The "perPage" parameter is optional, min 1, max 100. If unset, defaults to 30.
+-// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
+-func WithPagination() mcp.ToolOption {
+-	return func(tool *mcp.Tool) {
+-		mcp.WithNumber("page",
+-			mcp.Description("Page number for pagination (min 1)"),
+-			mcp.Min(1),
+-		)(tool)
+-
+-		mcp.WithNumber("perPage",
+-			mcp.Description("Results per page for pagination (min 1, max 100)"),
+-			mcp.Min(1),
+-			mcp.Max(100),
+-		)(tool)
+-	}
+-}
+-
+-type PaginationParams struct {
+-	page    int
+-	perPage int
+-}
+-
+-// OptionalPaginationParams returns the "page" and "perPage" parameters from the request,
+-// or their default values if not present, "page" default is 1, "perPage" default is 30.
+-// In future, we may want to make the default values configurable, or even have this
+-// function returned from `withPagination`, where the defaults are provided alongside
+-// the min/max values.
+-func OptionalPaginationParams(r mcp.CallToolRequest) (PaginationParams, error) {
+-	page, err := OptionalIntParamWithDefault(r, "page", 1)
+-	if err != nil {
+-		return PaginationParams{}, err
+-	}
+-	perPage, err := OptionalIntParamWithDefault(r, "perPage", 30)
+-	if err != nil {
+-		return PaginationParams{}, err
+-	}
+-	return PaginationParams{
+-		page:    page,
+-		perPage: perPage,
+-	}, nil
+-}
+-
+ func MarshalledTextResult(v any) *mcp.CallToolResult {
+ 	data, err := json.Marshal(v)
+ 	if err != nil {
+diff --git a/pkg/github/server_test.go b/pkg/github/server_test.go
+index 6353f25..19a472d 100644
+--- a/pkg/github/server_test.go
++++ b/pkg/github/server_test.go
+@@ -1,49 +1,16 @@
+ package github
+ 
+ import (
+-	"context"
+ 	"encoding/json"
+-	"errors"
+ 	"fmt"
+ 	"net/http"
+ 	"testing"
+ 
+-	"github.com/github/github-mcp-server/pkg/raw"
+ 	"github.com/google/go-github/v73/github"
+-	"github.com/shurcooL/githubv4"
+ 	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
+ )
+ 
+-func stubGetClientFn(client *github.Client) GetClientFn {
+-	return func(_ context.Context) (*github.Client, error) {
+-		return client, nil
+-	}
+-}
+-
+-func stubGetClientFromHTTPFn(client *http.Client) GetClientFn {
+-	return func(_ context.Context) (*github.Client, error) {
+-		return github.NewClient(client), nil
+-	}
+-}
+-
+-func stubGetClientFnErr(err string) GetClientFn {
+-	return func(_ context.Context) (*github.Client, error) {
+-		return nil, errors.New(err)
+-	}
+-}
+-
+-func stubGetGQLClientFn(client *githubv4.Client) GetGQLClientFn {
+-	return func(_ context.Context) (*githubv4.Client, error) {
+-		return client, nil
+-	}
+-}
+-
+-func stubGetRawClientFn(client *raw.Client) raw.GetRawClientFn {
+-	return func(_ context.Context) (*raw.Client, error) {
+-		return client, nil
+-	}
+-}
+-
+ func badRequestHandler(msg string) http.HandlerFunc {
+ 	return func(w http.ResponseWriter, _ *http.Request) {
+ 		structuredErrorResponse := github.ErrorResponse{
+@@ -478,84 +445,113 @@ func TestOptionalStringArrayParam(t *testing.T) {
+ 	}
+ }
+ 
+-func TestOptionalPaginationParams(t *testing.T) {
++func TestOptionalParamOK(t *testing.T) {
+ 	tests := []struct {
+ 		name        string
+-		params      map[string]any
+-		expected    PaginationParams
++		args        map[string]interface{}
++		paramName   string
++		expectedVal interface{}
++		expectedOk  bool
+ 		expectError bool
++		errorMsg    string
+ 	}{
+ 		{
+-			name:   "no pagination parameters, default values",
+-			params: map[string]any{},
+-			expected: PaginationParams{
+-				page:    1,
+-				perPage: 30,
+-			},
++			name:        "present and correct type (string)",
++			args:        map[string]interface{}{"myParam": "hello"},
++			paramName:   "myParam",
++			expectedVal: "hello",
++			expectedOk:  true,
+ 			expectError: false,
+ 		},
+ 		{
+-			name: "page parameter, default perPage",
+-			params: map[string]any{
+-				"page": float64(2),
+-			},
+-			expected: PaginationParams{
+-				page:    2,
+-				perPage: 30,
+-			},
++			name:        "present and correct type (bool)",
++			args:        map[string]interface{}{"myParam": true},
++			paramName:   "myParam",
++			expectedVal: true,
++			expectedOk:  true,
+ 			expectError: false,
+ 		},
+ 		{
+-			name: "perPage parameter, default page",
+-			params: map[string]any{
+-				"perPage": float64(50),
+-			},
+-			expected: PaginationParams{
+-				page:    1,
+-				perPage: 50,
+-			},
++			name:        "present and correct type (number)",
++			args:        map[string]interface{}{"myParam": float64(123)},
++			paramName:   "myParam",
++			expectedVal: float64(123),
++			expectedOk:  true,
+ 			expectError: false,
+ 		},
+ 		{
+-			name: "page and perPage parameters",
+-			params: map[string]any{
+-				"page":    float64(2),
+-				"perPage": float64(50),
+-			},
+-			expected: PaginationParams{
+-				page:    2,
+-				perPage: 50,
+-			},
+-			expectError: false,
++			name:        "present but wrong type (string expected, got bool)",
++			args:        map[string]interface{}{"myParam": true},
++			paramName:   "myParam",
++			expectedVal: "",   // Zero value for string
++			expectedOk:  true, // ok is true because param exists
++			expectError: true,
++			errorMsg:    "parameter myParam is not of type string, is bool",
+ 		},
+ 		{
+-			name: "invalid page parameter",
+-			params: map[string]any{
+-				"page": "not-a-number",
+-			},
+-			expected:    PaginationParams{},
++			name:        "present but wrong type (bool expected, got string)",
++			args:        map[string]interface{}{"myParam": "true"},
++			paramName:   "myParam",
++			expectedVal: false, // Zero value for bool
++			expectedOk:  true,  // ok is true because param exists
+ 			expectError: true,
++			errorMsg:    "parameter myParam is not of type bool, is string",
+ 		},
+ 		{
+-			name: "invalid perPage parameter",
+-			params: map[string]any{
+-				"perPage": "not-a-number",
+-			},
+-			expected:    PaginationParams{},
+-			expectError: true,
++			name:        "parameter not present",
++			args:        map[string]interface{}{"anotherParam": "value"},
++			paramName:   "myParam",
++			expectedVal: "", // Zero value for string
++			expectedOk:  false,
++			expectError: false,
+ 		},
+ 	}
+ 
+ 	for _, tc := range tests {
+ 		t.Run(tc.name, func(t *testing.T) {
+-			request := createMCPRequest(tc.params)
+-			result, err := OptionalPaginationParams(request)
++			request := createMCPRequest(tc.args)
++
++			// Test with string type assertion
++			if _, isString := tc.expectedVal.(string); isString || tc.errorMsg == "parameter myParam is not of type string, is bool" {
++				val, ok, err := OptionalParamOK[string](request, tc.paramName)
++				if tc.expectError {
++					require.Error(t, err)
++					assert.Contains(t, err.Error(), tc.errorMsg)
++					assert.Equal(t, tc.expectedOk, ok)   // Check ok even on error
++					assert.Equal(t, tc.expectedVal, val) // Check zero value on error
++				} else {
++					require.NoError(t, err)
++					assert.Equal(t, tc.expectedOk, ok)
++					assert.Equal(t, tc.expectedVal, val)
++				}
++			}
+ 
+-			if tc.expectError {
+-				assert.Error(t, err)
+-			} else {
+-				assert.NoError(t, err)
+-				assert.Equal(t, tc.expected, result)
++			// Test with bool type assertion
++			if _, isBool := tc.expectedVal.(bool); isBool || tc.errorMsg == "parameter myParam is not of type bool, is string" {
++				val, ok, err := OptionalParamOK[bool](request, tc.paramName)
++				if tc.expectError {
++					require.Error(t, err)
++					assert.Contains(t, err.Error(), tc.errorMsg)
++					assert.Equal(t, tc.expectedOk, ok)   // Check ok even on error
++					assert.Equal(t, tc.expectedVal, val) // Check zero value on error
++				} else {
++					require.NoError(t, err)
++					assert.Equal(t, tc.expectedOk, ok)
++					assert.Equal(t, tc.expectedVal, val)
++				}
++			}
++
++			// Test with float64 type assertion (for number case)
++			if _, isFloat := tc.expectedVal.(float64); isFloat {
++				val, ok, err := OptionalParamOK[float64](request, tc.paramName)
++				if tc.expectError {
++					// This case shouldn't happen for float64 in the defined tests
++					require.Fail(t, "Unexpected error case for float64")
++				} else {
++					require.NoError(t, err)
++					assert.Equal(t, tc.expectedOk, ok)
++					assert.Equal(t, tc.expectedVal, val)
++				}
+ 			}
+ 		})
+ 	}
+diff --git a/pkg/github/stub_test.go b/pkg/github/stub_test.go
+new file mode 100644
+index 0000000..dc3d5c2
+--- /dev/null
++++ b/pkg/github/stub_test.go
+@@ -0,0 +1,42 @@
++//declscope:shared // a fixture: tests of every tool file build their handlers with these stubs
++package github
++
++import (
++	"context"
++	"errors"
++	"net/http"
++
++	"github.com/github/github-mcp-server/pkg/raw"
++	"github.com/google/go-github/v73/github"
++	"github.com/shurcooL/githubv4"
++)
++
++func stubGetClientFn(client *github.Client) GetClientFn {
++	return func(_ context.Context) (*github.Client, error) {
++		return client, nil
++	}
++}
++
++func stubGetClientFromHTTPFn(client *http.Client) GetClientFn {
++	return func(_ context.Context) (*github.Client, error) {
++		return github.NewClient(client), nil
++	}
++}
++
++func stubGetClientFnErr(err string) GetClientFn {
++	return func(_ context.Context) (*github.Client, error) {
++		return nil, errors.New(err)
++	}
++}
++
++func stubGetGQLClientFn(client *githubv4.Client) GetGQLClientFn {
++	return func(_ context.Context) (*githubv4.Client, error) {
++		return client, nil
++	}
++}
++
++func stubGetRawClientFn(client *raw.Client) raw.GetRawClientFn {
++	return func(_ context.Context) (*raw.Client, error) {
++		return client, nil
++	}
++}
+diff --git a/pkg/github/sub_issues.go b/pkg/github/sub_issues.go
+new file mode 100644
+index 0000000..01dcaeb
+--- /dev/null
++++ b/pkg/github/sub_issues.go
+@@ -0,0 +1,294 @@
++//declscope:namespace subIssue
++package github
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++	"net/url"
++
++	ghErrors "github.com/github/github-mcp-server/pkg/errors"
++	"github.com/github/github-mcp-server/pkg/translations"
++	"github.com/google/go-github/v73/github"
++	"github.com/mark3labs/mcp-go/mcp"
++	"github.com/mark3labs/mcp-go/server"
++)
++
++// AddSubIssue creates a tool to add a sub-issue to a parent issue.
++// https://docs.github.com/en/rest/issues/sub-issues#add-sub-issue
++func AddSubIssue(getClient GetClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
++	return mcp.NewTool("add_sub_issue",
++			mcp.WithDescription(t("TOOL_ADD_SUB_ISSUE_DESCRIPTION", "Add a sub-issue to a parent issue in a GitHub repository.")),
++			mcp.WithToolAnnotation(mcp.ToolAnnotation{
++				Title:        t("TOOL_ADD_SUB_ISSUE_USER_TITLE", "Add sub-issue"),
++				ReadOnlyHint: ToBoolPtr(false),
++			}),
++			mcp.WithString("owner",
++				mcp.Required(),
++				mcp.Description("Repository owner"),
++			),
++			mcp.WithString("repo",
++				mcp.Required(),
++				mcp.Description("Repository name"),
++			),
++			mcp.WithNumber("issue_number",
++				mcp.Required(),
++				mcp.Description("The number of the parent issue"),
++			),
++			mcp.WithNumber("sub_issue_id",
++				mcp.Required(),
++				mcp.Description("The ID of the sub-issue to add. ID is not the same as issue number"),
++			),
++			mcp.WithBoolean("replace_parent",
++				mcp.Description("When true, replaces the sub-issue's current parent issue"),
++			),
++		),
++		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
++			parent, err := requiredSubIssueParent(request)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			subIssueID, err := RequiredInt(request, "sub_issue_id")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			replaceParent, replaceParentSet, err := OptionalParamOK[bool](request, "replace_parent")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++
++			subIssueRequest := github.SubIssueRequest{SubIssueID: int64(subIssueID)}
++			if replaceParentSet {
++				subIssueRequest.ReplaceParent = github.Ptr(replaceParent)
++			}
++
++			client, err := getClient(ctx)
++			if err != nil {
++				return nil, fmt.Errorf("failed to get GitHub client: %w", err)
++			}
++			subIssue, resp, err := client.SubIssue.Add(ctx, parent.owner, parent.repo, parent.issueNumber, subIssueRequest)
++			return subIssueResult(ctx, "failed to add sub-issue", http.StatusCreated, subIssue, resp, err), nil
++		}
++}
++
++// ListSubIssues creates a tool to list the sub-issues of an issue.
++// https://docs.github.com/en/rest/issues/sub-issues#list-sub-issues
++func ListSubIssues(getClient GetClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
++	return mcp.NewTool("list_sub_issues",
++			mcp.WithDescription(t("TOOL_LIST_SUB_ISSUES_DESCRIPTION", "List sub-issues for a specific issue in a GitHub repository.")),
++			mcp.WithToolAnnotation(mcp.ToolAnnotation{
++				Title:        t("TOOL_LIST_SUB_ISSUES_USER_TITLE", "List sub-issues"),
++				ReadOnlyHint: ToBoolPtr(true),
++			}),
++			mcp.WithString("owner",
++				mcp.Required(),
++				mcp.Description("Repository owner"),
++			),
++			mcp.WithString("repo",
++				mcp.Required(),
++				mcp.Description("Repository name"),
++			),
++			mcp.WithNumber("issue_number",
++				mcp.Required(),
++				mcp.Description("Issue number"),
++			),
++			mcp.WithNumber("page",
++				mcp.Description("Page number for pagination (default: 1)"),
++			),
++			mcp.WithNumber("per_page",
++				mcp.Description("Number of results per page (max 100, default: 30)"),
++			),
++		),
++		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
++			parent, err := requiredSubIssueParent(request)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			page, err := OptionalIntParamWithDefault(request, "page", 1)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			perPage, err := OptionalIntParamWithDefault(request, "per_page", 30)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++
++			opts := &github.IssueListOptions{
++				ListOptions: github.ListOptions{
++					Page:    page,
++					PerPage: perPage,
++				},
++			}
++
++			client, err := getClient(ctx)
++			if err != nil {
++				return nil, fmt.Errorf("failed to get GitHub client: %w", err)
++			}
++			subIssues, resp, err := client.SubIssue.ListByIssue(ctx, parent.owner, parent.repo, parent.issueNumber, opts)
++			return subIssueResult(ctx, "failed to list sub-issues", http.StatusOK, subIssues, resp, err), nil
++		}
++}
++
++// RemoveSubIssue creates a tool to remove a sub-issue from a parent issue.
++// https://docs.github.com/en/rest/issues/sub-issues#remove-sub-issue
++func RemoveSubIssue(getClient GetClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
++	return mcp.NewTool("remove_sub_issue",
++			mcp.WithDescription(t("TOOL_REMOVE_SUB_ISSUE_DESCRIPTION", "Remove a sub-issue from a parent issue in a GitHub repository.")),
++			mcp.WithToolAnnotation(mcp.ToolAnnotation{
++				Title:        t("TOOL_REMOVE_SUB_ISSUE_USER_TITLE", "Remove sub-issue"),
++				ReadOnlyHint: ToBoolPtr(false),
++			}),
++			mcp.WithString("owner",
++				mcp.Required(),
++				mcp.Description("Repository owner"),
++			),
++			mcp.WithString("repo",
++				mcp.Required(),
++				mcp.Description("Repository name"),
++			),
++			mcp.WithNumber("issue_number",
++				mcp.Required(),
++				mcp.Description("The number of the parent issue"),
++			),
++			mcp.WithNumber("sub_issue_id",
++				mcp.Required(),
++				mcp.Description("The ID of the sub-issue to remove. ID is not the same as issue number"),
++			),
++		),
++		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
++			parent, err := requiredSubIssueParent(request)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			subIssueID, err := RequiredInt(request, "sub_issue_id")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++
++			client, err := getClient(ctx)
++			if err != nil {
++				return nil, fmt.Errorf("failed to get GitHub client: %w", err)
++			}
++
++			// client.SubIssue.Remove sends the request to ".../sub_issues" instead of
++			// ".../sub_issue" (google/go-github#3613), so build the request here.
++			path := fmt.Sprintf("repos/%s/%s/issues/%d/sub_issue",
++				url.PathEscape(parent.owner), url.PathEscape(parent.repo), parent.issueNumber)
++			req, err := client.NewRequest(http.MethodDelete, path, github.SubIssueRequest{SubIssueID: int64(subIssueID)})
++			if err != nil {
++				return mcp.NewToolResultErrorFromErr("failed to remove sub-issue", err), nil
++			}
++			parentIssue := new(github.Issue)
++			resp, err := client.Do(ctx, req, parentIssue)
++			return subIssueResult(ctx, "failed to remove sub-issue", http.StatusOK, parentIssue, resp, err), nil
++		}
++}
++
++// ReprioritizeSubIssue creates a tool to move a sub-issue to another position
++// in its parent issue's sub-issue list.
++// https://docs.github.com/en/rest/issues/sub-issues#reprioritize-sub-issue
++func ReprioritizeSubIssue(getClient GetClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
++	return mcp.NewTool("reprioritize_sub_issue",
++			mcp.WithDescription(t("TOOL_REPRIORITIZE_SUB_ISSUE_DESCRIPTION", "Reprioritize a sub-issue to a different position in the parent issue's sub-issue list.")),
++			mcp.WithToolAnnotation(mcp.ToolAnnotation{
++				Title:        t("TOOL_REPRIORITIZE_SUB_ISSUE_USER_TITLE", "Reprioritize sub-issue"),
++				ReadOnlyHint: ToBoolPtr(false),
++			}),
++			mcp.WithString("owner",
++				mcp.Required(),
++				mcp.Description("Repository owner"),
++			),
++			mcp.WithString("repo",
++				mcp.Required(),
++				mcp.Description("Repository name"),
++			),
++			mcp.WithNumber("issue_number",
++				mcp.Required(),
++				mcp.Description("The number of the parent issue"),
++			),
++			mcp.WithNumber("sub_issue_id",
++				mcp.Required(),
++				mcp.Description("The ID of the sub-issue to reprioritize. ID is not the same as issue number"),
++			),
++			mcp.WithNumber("after_id",
++				mcp.Description("The ID of the sub-issue to be prioritized after (either after_id OR before_id should be specified)"),
++			),
++			mcp.WithNumber("before_id",
++				mcp.Description("The ID of the sub-issue to be prioritized before (either after_id OR before_id should be specified)"),
++			),
++		),
++		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
++			parent, err := requiredSubIssueParent(request)
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			subIssueID, err := RequiredInt(request, "sub_issue_id")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			afterID, err := OptionalIntParam(request, "after_id")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			beforeID, err := OptionalIntParam(request, "before_id")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++
++			// An ID is never 0, so 0 means the parameter was not given.
++			subIssueRequest := github.SubIssueRequest{SubIssueID: int64(subIssueID)}
++			switch {
++			case afterID == 0 && beforeID == 0:
++				return mcp.NewToolResultError("either after_id or before_id must be specified"), nil
++			case afterID != 0 && beforeID != 0:
++				return mcp.NewToolResultError("only one of after_id or before_id should be specified, not both"), nil
++			case afterID != 0:
++				subIssueRequest.AfterID = github.Ptr(int64(afterID))
++			default:
++				subIssueRequest.BeforeID = github.Ptr(int64(beforeID))
++			}
++
++			client, err := getClient(ctx)
++			if err != nil {
++				return nil, fmt.Errorf("failed to get GitHub client: %w", err)
++			}
++			subIssue, resp, err := client.SubIssue.Reprioritize(ctx, parent.owner, parent.repo, parent.issueNumber, subIssueRequest)
++			return subIssueResult(ctx, "failed to reprioritize sub-issue", http.StatusOK, subIssue, resp, err), nil
++		}
++}
++
++// subIssueParent identifies the parent issue that every sub-issue endpoint acts on.
++type subIssueParent struct {
++	owner       string
++	repo        string
++	issueNumber int64
++}
++
++// requiredSubIssueParent reads the "owner", "repo" and "issue_number" parameters.
++func requiredSubIssueParent(request mcp.CallToolRequest) (subIssueParent, error) {
++	owner, err := RequiredParam[string](request, "owner")
++	if err != nil {
++		return subIssueParent{}, err
++	}
++	repo, err := RequiredParam[string](request, "repo")
++	if err != nil {
++		return subIssueParent{}, err
++	}
++	issueNumber, err := RequiredInt(request, "issue_number")
++	if err != nil {
++		return subIssueParent{}, err
++	}
++	return subIssueParent{owner: owner, repo: repo, issueNumber: int64(issueNumber)}, nil
++}
++
++// subIssueResult turns the outcome of a sub-issue API call into a tool result:
++// value as JSON on wantStatus, and an error result starting with failure otherwise.
++func subIssueResult(ctx context.Context, failure string, wantStatus int, value any, resp *github.Response, err error) *mcp.CallToolResult {
++	if err != nil {
++		return ghErrors.NewGitHubAPIErrorResponse(ctx, failure, resp, err)
++	}
++	if resp.StatusCode != wantStatus {
++		return mcp.NewToolResultError(fmt.Sprintf("%s: unexpected status %d", failure, resp.StatusCode))
++	}
++	return MarshalledTextResult(value)
++}
+diff --git a/pkg/github/sub_issues_test.go b/pkg/github/sub_issues_test.go
+new file mode 100644
+index 0000000..5d13627
+--- /dev/null
++++ b/pkg/github/sub_issues_test.go
+@@ -0,0 +1,366 @@
++//declscope:namespace subIssue
++package github
++
++import (
++	"context"
++	"encoding/json"
++	"net/http"
++	"testing"
++
++	"github.com/github/github-mcp-server/internal/toolsnaps"
++	"github.com/github/github-mcp-server/pkg/translations"
++	"github.com/google/go-github/v73/github"
++	"github.com/mark3labs/mcp-go/mcp"
++	"github.com/mark3labs/mcp-go/server"
++	"github.com/migueleliasweb/go-github-mock/src/mock"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++var (
++	mockSubIssue = &github.SubIssue{
++		ID:      github.Ptr(int64(123)),
++		Number:  github.Ptr(43),
++		Title:   github.Ptr("Sub-issue"),
++		State:   github.Ptr("open"),
++		HTMLURL: github.Ptr("https://github.com/owner/repo/issues/43"),
++	}
++	mockSubIssueParent = &github.Issue{
++		ID:      github.Ptr(int64(100)),
++		Number:  github.Ptr(42),
++		Title:   github.Ptr("Parent issue"),
++		State:   github.Ptr("open"),
++		HTMLURL: github.Ptr("https://github.com/owner/repo/issues/42"),
++	}
++)
++
++// subIssueToolCase is one call of a sub-issue tool. Either wantErr is set, and
++// the call must return an error result containing it, or want is set, and the
++// call must return it as JSON.
++type subIssueToolCase struct {
++	name         string
++	mockedClient *http.Client
++	args         map[string]any
++	want         any
++	wantErr      string
++}
++
++// testSubIssueToolCases runs each case against the tool that newTool builds.
++func testSubIssueToolCases(t *testing.T, newTool func(GetClientFn, translations.TranslationHelperFunc) (mcp.Tool, server.ToolHandlerFunc), cases []subIssueToolCase) {
++	t.Helper()
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			_, handler := newTool(stubGetClientFn(github.NewClient(tc.mockedClient)), translations.NullTranslationHelper)
++
++			result, err := handler(context.Background(), createMCPRequest(tc.args))
++			require.NoError(t, err)
++
++			if tc.wantErr != "" {
++				assert.Contains(t, getErrorResult(t, result).Text, tc.wantErr)
++				return
++			}
++
++			require.False(t, result.IsError, "unexpected error result: %v", result.Content)
++			wantJSON, err := json.Marshal(tc.want)
++			require.NoError(t, err)
++			assert.JSONEq(t, string(wantJSON), getTextResult(t, result).Text)
++		})
++	}
++}
++
++func Test_AddSubIssue(t *testing.T) {
++	tool, _ := AddSubIssue(stubGetClientFn(github.NewClient(nil)), translations.NullTranslationHelper)
++	require.NoError(t, toolsnaps.Test(tool.Name, tool))
++
++	assert.Equal(t, "add_sub_issue", tool.Name)
++	assert.False(t, *tool.Annotations.ReadOnlyHint)
++	assert.ElementsMatch(t, tool.InputSchema.Required, []string{"owner", "repo", "issue_number", "sub_issue_id"})
++
++	args := map[string]any{
++		"owner":        "owner",
++		"repo":         "repo",
++		"issue_number": float64(42),
++		"sub_issue_id": float64(123),
++	}
++
++	testSubIssueToolCases(t, AddSubIssue, []subIssueToolCase{
++		{
++			name: "adds the sub-issue",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.PostReposIssuesSubIssuesByOwnerByRepoByIssueNumber,
++					expect(t, expectations{
++						path:        "/repos/owner/repo/issues/42/sub_issues",
++						requestBody: map[string]any{"sub_issue_id": float64(123)},
++					}).andThen(mockResponse(t, http.StatusCreated, mockSubIssue)),
++				),
++			),
++			args: args,
++			want: mockSubIssue,
++		},
++		{
++			name: "sends replace_parent",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.PostReposIssuesSubIssuesByOwnerByRepoByIssueNumber,
++					expectRequestBody(t, map[string]any{
++						"sub_issue_id":   float64(123),
++						"replace_parent": true,
++					}).andThen(mockResponse(t, http.StatusCreated, mockSubIssue)),
++				),
++			),
++			args: map[string]any{
++				"owner":          "owner",
++				"repo":           "repo",
++				"issue_number":   float64(42),
++				"sub_issue_id":   float64(123),
++				"replace_parent": true,
++			},
++			want: mockSubIssue,
++		},
++		{
++			name:    "missing sub_issue_id",
++			args:    map[string]any{"owner": "owner", "repo": "repo", "issue_number": float64(42)},
++			wantErr: "missing required parameter: sub_issue_id",
++		},
++		{
++			name: "API error",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.PostReposIssuesSubIssuesByOwnerByRepoByIssueNumber,
++					mockResponse(t, http.StatusUnprocessableEntity, `{"message": "Validation Failed"}`),
++				),
++			),
++			args:    args,
++			wantErr: "failed to add sub-issue",
++		},
++		{
++			name: "unexpected status",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.PostReposIssuesSubIssuesByOwnerByRepoByIssueNumber,
++					mockResponse(t, http.StatusOK, mockSubIssue),
++				),
++			),
++			args:    args,
++			wantErr: "failed to add sub-issue",
++		},
++	})
++}
++
++func Test_ListSubIssues(t *testing.T) {
++	tool, _ := ListSubIssues(stubGetClientFn(github.NewClient(nil)), translations.NullTranslationHelper)
++	require.NoError(t, toolsnaps.Test(tool.Name, tool))
++
++	assert.Equal(t, "list_sub_issues", tool.Name)
++	assert.True(t, *tool.Annotations.ReadOnlyHint)
++	assert.ElementsMatch(t, tool.InputSchema.Required, []string{"owner", "repo", "issue_number"})
++
++	args := map[string]any{
++		"owner":        "owner",
++		"repo":         "repo",
++		"issue_number": float64(42),
++	}
++	subIssues := []*github.SubIssue{mockSubIssue}
++
++	testSubIssueToolCases(t, ListSubIssues, []subIssueToolCase{
++		{
++			name: "lists with default pagination",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.GetReposIssuesSubIssuesByOwnerByRepoByIssueNumber,
++					expect(t, expectations{
++						path:        "/repos/owner/repo/issues/42/sub_issues",
++						queryParams: map[string]string{"page": "1", "per_page": "30"},
++					}).andThen(mockResponse(t, http.StatusOK, subIssues)),
++				),
++			),
++			args: args,
++			want: subIssues,
++		},
++		{
++			name: "lists with given pagination",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.GetReposIssuesSubIssuesByOwnerByRepoByIssueNumber,
++					expectQueryParams(t, map[string]string{"page": "2", "per_page": "10"}).
++						andThen(mockResponse(t, http.StatusOK, subIssues)),
++				),
++			),
++			args: map[string]any{
++				"owner":        "owner",
++				"repo":         "repo",
++				"issue_number": float64(42),
++				"page":         float64(2),
++				"per_page":     float64(10),
++			},
++			want: subIssues,
++		},
++		{
++			name:    "missing issue_number",
++			args:    map[string]any{"owner": "owner", "repo": "repo"},
++			wantErr: "missing required parameter: issue_number",
++		},
++		{
++			name: "API error",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.GetReposIssuesSubIssuesByOwnerByRepoByIssueNumber,
++					mockResponse(t, http.StatusNotFound, `{"message": "Not Found"}`),
++				),
++			),
++			args:    args,
++			wantErr: "failed to list sub-issues",
++		},
++	})
++}
++
++func Test_RemoveSubIssue(t *testing.T) {
++	tool, _ := RemoveSubIssue(stubGetClientFn(github.NewClient(nil)), translations.NullTranslationHelper)
++	require.NoError(t, toolsnaps.Test(tool.Name, tool))
++
++	assert.Equal(t, "remove_sub_issue", tool.Name)
++	assert.False(t, *tool.Annotations.ReadOnlyHint)
++	assert.ElementsMatch(t, tool.InputSchema.Required, []string{"owner", "repo", "issue_number", "sub_issue_id"})
++
++	args := map[string]any{
++		"owner":        "owner",
++		"repo":         "repo",
++		"issue_number": float64(42),
++		"sub_issue_id": float64(123),
++	}
++
++	testSubIssueToolCases(t, RemoveSubIssue, []subIssueToolCase{
++		{
++			name: "removes the sub-issue",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.DeleteReposIssuesSubIssueByOwnerByRepoByIssueNumber,
++					expect(t, expectations{
++						path:        "/repos/owner/repo/issues/42/sub_issue",
++						requestBody: map[string]any{"sub_issue_id": float64(123)},
++					}).andThen(mockResponse(t, http.StatusOK, mockSubIssueParent)),
++				),
++			),
++			args: args,
++			want: mockSubIssueParent,
++		},
++		{
++			name:    "missing sub_issue_id",
++			args:    map[string]any{"owner": "owner", "repo": "repo", "issue_number": float64(42)},
++			wantErr: "missing required parameter: sub_issue_id",
++		},
++		{
++			name: "API error",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.DeleteReposIssuesSubIssueByOwnerByRepoByIssueNumber,
++					mockResponse(t, http.StatusNotFound, `{"message": "Not Found"}`),
++				),
++			),
++			args:    args,
++			wantErr: "failed to remove sub-issue",
++		},
++		{
++			name: "unexpected status",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.DeleteReposIssuesSubIssueByOwnerByRepoByIssueNumber,
++					mockResponse(t, http.StatusCreated, mockSubIssueParent),
++				),
++			),
++			args:    args,
++			wantErr: "failed to remove sub-issue",
++		},
++	})
++}
++
++func Test_ReprioritizeSubIssue(t *testing.T) {
++	tool, _ := ReprioritizeSubIssue(stubGetClientFn(github.NewClient(nil)), translations.NullTranslationHelper)
++	require.NoError(t, toolsnaps.Test(tool.Name, tool))
++
++	assert.Equal(t, "reprioritize_sub_issue", tool.Name)
++	assert.False(t, *tool.Annotations.ReadOnlyHint)
++	assert.ElementsMatch(t, tool.InputSchema.Required, []string{"owner", "repo", "issue_number", "sub_issue_id"})
++
++	afterArgs := map[string]any{
++		"owner":        "owner",
++		"repo":         "repo",
++		"issue_number": float64(42),
++		"sub_issue_id": float64(123),
++		"after_id":     float64(456),
++	}
++
++	testSubIssueToolCases(t, ReprioritizeSubIssue, []subIssueToolCase{
++		{
++			name: "places the sub-issue after another",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.PatchReposIssuesSubIssuesPriorityByOwnerByRepoByIssueNumber,
++					expect(t, expectations{
++						path:        "/repos/owner/repo/issues/42/sub_issues/priority",
++						requestBody: map[string]any{"sub_issue_id": float64(123), "after_id": float64(456)},
++					}).andThen(mockResponse(t, http.StatusOK, mockSubIssue)),
++				),
++			),
++			args: afterArgs,
++			want: mockSubIssue,
++		},
++		{
++			name: "places the sub-issue before another",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.PatchReposIssuesSubIssuesPriorityByOwnerByRepoByIssueNumber,
++					expectRequestBody(t, map[string]any{"sub_issue_id": float64(123), "before_id": float64(789)}).
++						andThen(mockResponse(t, http.StatusOK, mockSubIssue)),
++				),
++			),
++			args: map[string]any{
++				"owner":        "owner",
++				"repo":         "repo",
++				"issue_number": float64(42),
++				"sub_issue_id": float64(123),
++				"before_id":    float64(789),
++			},
++			want: mockSubIssue,
++		},
++		{
++			name: "neither after_id nor before_id",
++			args: map[string]any{
++				"owner":        "owner",
++				"repo":         "repo",
++				"issue_number": float64(42),
++				"sub_issue_id": float64(123),
++			},
++			wantErr: "either after_id or before_id must be specified",
++		},
++		{
++			name: "both after_id and before_id",
++			args: map[string]any{
++				"owner":        "owner",
++				"repo":         "repo",
++				"issue_number": float64(42),
++				"sub_issue_id": float64(123),
++				"after_id":     float64(456),
++				"before_id":    float64(789),
++			},
++			wantErr: "only one of after_id or before_id should be specified, not both",
++		},
++		{
++			name:    "missing sub_issue_id",
++			args:    map[string]any{"owner": "owner", "repo": "repo", "issue_number": float64(42), "after_id": float64(456)},
++			wantErr: "missing required parameter: sub_issue_id",
++		},
++		{
++			name: "API error",
++			mockedClient: mock.NewMockedHTTPClient(
++				mock.WithRequestMatchHandler(
++					mock.PatchReposIssuesSubIssuesPriorityByOwnerByRepoByIssueNumber,
++					mockResponse(t, http.StatusUnprocessableEntity, `{"message": "Validation Failed"}`),
++				),
++			),
++			args:    afterArgs,
++			wantErr: "failed to reprioritize sub-issue",
++		},
++	})
++}
+diff --git a/pkg/github/tools.go b/pkg/github/tools.go
+index bd34917..e01b7cc 100644
+--- a/pkg/github/tools.go
++++ b/pkg/github/tools.go
+@@ -53,12 +53,16 @@ func DefaultToolsetGroup(readOnly bool, getClient GetClientFn, getGQLClient GetG
+ 			toolsets.NewServerTool(SearchIssues(getClient, t)),
+ 			toolsets.NewServerTool(ListIssues(getClient, t)),
+ 			toolsets.NewServerTool(GetIssueComments(getClient, t)),
++			toolsets.NewServerTool(ListSubIssues(getClient, t)),
+ 		).
+ 		AddWriteTools(
+ 			toolsets.NewServerTool(CreateIssue(getClient, t)),
+ 			toolsets.NewServerTool(AddIssueComment(getClient, t)),
+ 			toolsets.NewServerTool(UpdateIssue(getClient, t)),
+ 			toolsets.NewServerTool(AssignCopilotToIssue(getGQLClient, t)),
++			toolsets.NewServerTool(AddSubIssue(getClient, t)),
++			toolsets.NewServerTool(RemoveSubIssue(getClient, t)),
++			toolsets.NewServerTool(ReprioritizeSubIssue(getClient, t)),
+ 		).AddPrompts(toolsets.NewServerPrompt(AssignCodingAgentPrompt(t)))
+ 	users := toolsets.NewToolset("users", "GitHub User related tools").
+ 		AddReadTools(

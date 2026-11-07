@@ -1,0 +1,384 @@
+diff --git a/README.md b/README.md
+index 39aa015..58f0e89 100644
+--- a/README.md
++++ b/README.md
+@@ -462,6 +462,8 @@ The following sets of tools are available (all are on by default):
+ - **list_discussions** - List discussions
+   - `after`: Cursor for pagination. Use the endCursor from the previous page's PageInfo for GraphQL APIs. (string, optional)
+   - `category`: Optional filter by discussion category ID. If provided, only discussions with this category are listed. (string, optional)
++  - `direction`: Order direction. (string, optional)
++  - `orderBy`: Order discussions by field. If provided, the 'direction' also needs to be provided. (string, optional)
+   - `owner`: Repository owner (string, required)
+   - `perPage`: Results per page for pagination (min 1, max 100) (number, optional)
+   - `repo`: Repository name (string, required)
+diff --git a/pkg/github/discussions.go b/pkg/github/discussions.go
+index e6d1dd2..d7caeda 100644
+--- a/pkg/github/discussions.go
++++ b/pkg/github/discussions.go
+@@ -31,6 +31,14 @@ func ListDiscussions(getGQLClient GetGQLClientFn, t translations.TranslationHelp
+ 			mcp.WithString("category",
+ 				mcp.Description("Optional filter by discussion category ID. If provided, only discussions with this category are listed."),
+ 			),
++			mcp.WithString("orderBy",
++				mcp.Description("Order discussions by field. If provided, the 'direction' also needs to be provided."),
++				mcp.Enum("CREATED_AT", "UPDATED_AT"),
++			),
++			mcp.WithString("direction",
++				mcp.Description("Order direction."),
++				mcp.Enum("ASC", "DESC"),
++			),
+ 			WithCursorPagination(),
+ 		),
+ 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+@@ -49,6 +57,14 @@ func ListDiscussions(getGQLClient GetGQLClientFn, t translations.TranslationHelp
+ 			if err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+ 			}
++			orderBy, err := OptionalParam[string](request, "orderBy")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			direction, err := OptionalParam[string](request, "direction")
++			if err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
+ 			pagination, err := OptionalCursorPaginationParams(request)
+ 			if err != nil {
+ 				return mcp.NewToolResultError(err.Error()), nil
+@@ -70,43 +86,40 @@ func ListDiscussions(getGQLClient GetGQLClientFn, t translations.TranslationHelp
+ 				"after": (*githubv4.String)(paginationParams.After),
+ 			}
+ 
+-			// If category filter is specified, use it as the category ID for server-side filtering
+-			var conn discussionsConnection
++			// Filter by category on the server when one is given.
+ 			if category != "" {
+-				var query struct {
+-					Repository struct {
+-						Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after, categoryId: $categoryId)"`
+-					} `graphql:"repository(owner: $owner, name: $repo)"`
+-				}
+ 				vars["categoryId"] = githubv4.ID(category)
+-				if err := client.Query(ctx, &query, vars); err != nil {
+-					return mcp.NewToolResultError(err.Error()), nil
+-				}
+-				conn = query.Repository.Discussions
+-			} else {
+-				var query struct {
+-					Repository struct {
+-						Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after)"`
+-					} `graphql:"repository(owner: $owner, name: $repo)"`
+-				}
+-				if err := client.Query(ctx, &query, vars); err != nil {
+-					return mcp.NewToolResultError(err.Error()), nil
+-				}
+-				conn = query.Repository.Discussions
+ 			}
++			// Order only when both orderBy and direction are given.
++			ordered := orderBy != "" && direction != ""
++			if ordered {
++				vars["orderByField"] = githubv4.DiscussionOrderField(orderBy)
++				vars["orderByDirection"] = githubv4.OrderDirection(direction)
++			}
++			query := newDiscussionsQuery(category != "", ordered)
++			if err := client.Query(ctx, query, vars); err != nil {
++				return mcp.NewToolResultError(err.Error()), nil
++			}
++			conn := query.discussions()
+ 
+ 			// Map nodes to GitHub Discussion objects
+ 			discussions := make([]*github.Discussion, 0, len(conn.Nodes))
+ 			for _, n := range conn.Nodes {
+-				discussions = append(discussions, &github.Discussion{
++				discussion := &github.Discussion{
+ 					Number:    github.Ptr(int(n.Number)),
+ 					Title:     github.Ptr(string(n.Title)),
+ 					HTMLURL:   github.Ptr(string(n.URL)),
+ 					CreatedAt: &github.Timestamp{Time: n.CreatedAt.Time},
++					UpdatedAt: &github.Timestamp{Time: n.UpdatedAt.Time},
+ 					DiscussionCategory: &github.DiscussionCategory{
+ 						Name: github.Ptr(string(n.Category.Name)),
+ 					},
+-				})
++				}
++				// The author is null when the account was deleted.
++				if n.Author.Login != "" {
++					discussion.User = &github.User{Login: github.Ptr(string(n.Author.Login))}
++				}
++				discussions = append(discussions, discussion)
+ 			}
+ 
+ 			// Marshal and return
+@@ -346,13 +359,82 @@ func ListDiscussionCategories(getGQLClient GetGQLClientFn, t translations.Transl
+ 		}
+ }
+ 
++// discussionsQuery is a list_discussions query. githubv4 reads the GraphQL
++// document from the type, so each combination of category filter and ordering
++// is a type of its own.
++type discussionsQuery interface {
++	discussions() discussionsConnection
++}
++
++// newDiscussionsQuery returns the query that filters by category and orders as asked.
++func newDiscussionsQuery(byCategory, ordered bool) discussionsQuery {
++	switch {
++	case byCategory && ordered:
++		return &orderedDiscussionsByCategoryQuery{}
++	case byCategory:
++		return &discussionsByCategoryQuery{}
++	case ordered:
++		return &orderedDiscussionsQuery{}
++	default:
++		return &allDiscussionsQuery{}
++	}
++}
++
++// allDiscussionsQuery lists the discussions of a repository.
++type allDiscussionsQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after)"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *allDiscussionsQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
++// discussionsByCategoryQuery lists the discussions of one category.
++type discussionsByCategoryQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after, categoryId: $categoryId)"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *discussionsByCategoryQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
++// orderedDiscussionsQuery lists the discussions of a repository in the given order.
++type orderedDiscussionsQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after, orderBy: { field: $orderByField, direction: $orderByDirection })"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *orderedDiscussionsQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
++// orderedDiscussionsByCategoryQuery lists the discussions of one category in the given order.
++type orderedDiscussionsByCategoryQuery struct {
++	Repository struct {
++		Discussions discussionsConnection `graphql:"discussions(first: $first, after: $after, categoryId: $categoryId, orderBy: { field: $orderByField, direction: $orderByDirection })"`
++	} `graphql:"repository(owner: $owner, name: $repo)"`
++}
++
++func (q *orderedDiscussionsByCategoryQuery) discussions() discussionsConnection {
++	return q.Repository.Discussions
++}
++
+ // discussionsConnection is the discussions connection of a repository, as list_discussions queries it.
+ type discussionsConnection struct {
+ 	Nodes []struct {
+ 		Number    githubv4.Int
+ 		Title     githubv4.String
+ 		CreatedAt githubv4.DateTime
+-		Category  struct {
++		UpdatedAt githubv4.DateTime
++		Author    struct {
++			Login githubv4.String
++		}
++		Category struct {
+ 			Name githubv4.String
+ 		} `graphql:"category"`
+ 		URL githubv4.String `graphql:"url"`
+diff --git a/pkg/github/discussions_test.go b/pkg/github/discussions_test.go
+index 49c0946..7b25709 100644
+--- a/pkg/github/discussions_test.go
++++ b/pkg/github/discussions_test.go
+@@ -3,6 +3,7 @@ package github
+ import (
+ 	"context"
+ 	"encoding/json"
++	"fmt"
+ 	"testing"
+ 	"time"
+ 
+@@ -16,13 +17,13 @@ import (
+ 
+ var (
+ 	discussionsGeneral = []map[string]any{
+-		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
+-		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
++		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "updatedAt": "2023-01-11T00:00:00Z", "author": map[string]any{"login": "user1"}, "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
++		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "updatedAt": "2023-03-11T00:00:00Z", "author": nil, "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
+ 	}
+ 	discussionsAll = []map[string]any{
+-		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
+-		{"number": 2, "title": "Discussion 2 title", "createdAt": "2023-02-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/2", "category": map[string]any{"name": "Questions"}},
+-		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
++		{"number": 1, "title": "Discussion 1 title", "createdAt": "2023-01-01T00:00:00Z", "updatedAt": "2023-01-11T00:00:00Z", "author": map[string]any{"login": "user1"}, "url": "https://github.com/owner/repo/discussions/1", "category": map[string]any{"name": "General"}},
++		{"number": 2, "title": "Discussion 2 title", "createdAt": "2023-02-01T00:00:00Z", "updatedAt": "2023-02-11T00:00:00Z", "author": map[string]any{"login": "user2"}, "url": "https://github.com/owner/repo/discussions/2", "category": map[string]any{"name": "Questions"}},
++		{"number": 3, "title": "Discussion 3 title", "createdAt": "2023-03-01T00:00:00Z", "updatedAt": "2023-03-11T00:00:00Z", "author": nil, "url": "https://github.com/owner/repo/discussions/3", "category": map[string]any{"name": "General"}},
+ 	}
+ 	mockResponseListAll = githubv4mock.DataResponse(map[string]any{
+ 		"repository": map[string]any{
+@@ -79,10 +80,14 @@ func Test_ListDiscussions(t *testing.T) {
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "repo")
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "perPage")
+ 	assert.Contains(t, toolDef.InputSchema.Properties, "after")
++	assert.Contains(t, toolDef.InputSchema.Properties, "orderBy")
++	assert.Contains(t, toolDef.InputSchema.Properties, "direction")
+ 	assert.ElementsMatch(t, toolDef.InputSchema.Required, []string{"owner", "repo"})
+ 
+-	qDiscussions := "query($after:String$first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after){nodes{number,title,createdAt,category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
+-	qDiscussionsFiltered := "query($after:String$categoryId:ID!$first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after, categoryId: $categoryId){nodes{number,title,createdAt,category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
++	qDiscussions := "query($after:String$first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
++	qDiscussionsFiltered := "query($after:String$categoryId:ID!$first:Int!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after, categoryId: $categoryId){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
++	qDiscussionsOrdered := "query($after:String$first:Int!$orderByDirection:OrderDirection!$orderByField:DiscussionOrderField!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after, orderBy: { field: $orderByField, direction: $orderByDirection }){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
++	qDiscussionsFilteredOrdered := "query($after:String$categoryId:ID!$first:Int!$orderByDirection:OrderDirection!$orderByField:DiscussionOrderField!$owner:String!$repo:String!){repository(owner: $owner, name: $repo){discussions(first: $first, after: $after, categoryId: $categoryId, orderBy: { field: $orderByField, direction: $orderByDirection }){nodes{number,title,createdAt,updatedAt,author{login},category{name},url},pageInfo{hasNextPage,hasPreviousPage,startCursor,endCursor},totalCount}}}"
+ 
+ 	varsListAll := map[string]interface{}{
+ 		"owner": "owner",
+@@ -113,6 +118,34 @@ func Test_ListDiscussions(t *testing.T) {
+ 		"after":      (*string)(nil),
+ 	}
+ 
++	varsOrderedByCreated := map[string]interface{}{
++		"owner":            "owner",
++		"repo":             "repo",
++		"orderByField":     "CREATED_AT",
++		"orderByDirection": "ASC",
++		"first":            float64(30),
++		"after":            (*string)(nil),
++	}
++
++	varsOrderedByUpdatedPage := map[string]interface{}{
++		"owner":            "owner",
++		"repo":             "repo",
++		"orderByField":     "UPDATED_AT",
++		"orderByDirection": "DESC",
++		"first":            float64(2),
++		"after":            "Y3Vyc29yOjE=",
++	}
++
++	varsFilteredOrdered := map[string]interface{}{
++		"owner":            "owner",
++		"repo":             "repo",
++		"categoryId":       "DIC_kwDOABC123",
++		"orderByField":     "UPDATED_AT",
++		"orderByDirection": "ASC",
++		"first":            float64(30),
++		"after":            (*string)(nil),
++	}
++
+ 	tests := []struct {
+ 		name              string
+ 		reqParams         map[string]interface{}
+@@ -161,6 +194,85 @@ func Test_ListDiscussions(t *testing.T) {
+ 			expectedHasNext:   true,
+ 			expectedEndCursor: "Y3Vyc29yOjM=",
+ 		},
++		{
++			name: "order by created at ascending",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"orderBy":   "CREATED_AT",
++				"direction": "ASC",
++			},
++			matcher:       githubv4mock.NewQueryMatcher(qDiscussionsOrdered, varsOrderedByCreated, mockResponseListAll),
++			expectedCount: 3,
++			expectedTotal: 3,
++		},
++		{
++			name: "order by updated at descending, with pagination",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"orderBy":   "UPDATED_AT",
++				"direction": "DESC",
++				"perPage":   float64(2),
++				"after":     "Y3Vyc29yOjE=",
++			},
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussionsOrdered, varsOrderedByUpdatedPage, mockResponseListGeneral),
++			expectedCount:     2,
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
++		{
++			name: "filter by category ID and order",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"category":  "DIC_kwDOABC123",
++				"orderBy":   "UPDATED_AT",
++				"direction": "ASC",
++			},
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussionsFilteredOrdered, varsFilteredOrdered, mockResponseListGeneral),
++			expectedCount:     2,
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
++		{
++			name: "orderBy without direction is ignored",
++			reqParams: map[string]interface{}{
++				"owner":   "owner",
++				"repo":    "repo",
++				"orderBy": "CREATED_AT",
++			},
++			matcher:       githubv4mock.NewQueryMatcher(qDiscussions, varsListAll, mockResponseListAll),
++			expectedCount: 3,
++			expectedTotal: 3,
++		},
++		{
++			name: "direction without orderBy is ignored",
++			reqParams: map[string]interface{}{
++				"owner":     "owner",
++				"repo":      "repo",
++				"direction": "DESC",
++			},
++			matcher:       githubv4mock.NewQueryMatcher(qDiscussions, varsListAll, mockResponseListAll),
++			expectedCount: 3,
++			expectedTotal: 3,
++		},
++		{
++			name: "orderBy without direction is ignored with a category",
++			reqParams: map[string]interface{}{
++				"owner":    "owner",
++				"repo":     "repo",
++				"category": "DIC_kwDOABC123",
++				"orderBy":  "UPDATED_AT",
++			},
++			matcher:           githubv4mock.NewQueryMatcher(qDiscussionsFiltered, varsDiscussionsFiltered, mockResponseListGeneral),
++			expectedCount:     2,
++			expectedTotal:     2,
++			expectedHasNext:   true,
++			expectedEndCursor: "Y3Vyc29yOjM=",
++		},
+ 		{
+ 			name: "perPage above maximum",
+ 			reqParams: map[string]interface{}{
+@@ -211,6 +323,19 @@ func Test_ListDiscussions(t *testing.T) {
+ 			assert.Equal(t, tc.expectedHasNext, result.PageInfo.HasNextPage)
+ 			assert.Equal(t, tc.expectedEndCursor, result.PageInfo.EndCursor)
+ 
++			// Verify that updatedAt and the author's login are returned.
++			// The mocked discussion 3 has no author, as a deleted account has none.
++			for _, discussion := range result.Discussions {
++				require.NotNil(t, discussion.UpdatedAt, "Discussion should have updatedAt")
++				assert.False(t, discussion.UpdatedAt.IsZero(), "Discussion should have updatedAt")
++				if discussion.GetNumber() == 3 {
++					assert.Nil(t, discussion.User, "Discussion without author should have no user")
++					continue
++				}
++				require.NotNil(t, discussion.User, "Discussion should have user")
++				assert.Equal(t, fmt.Sprintf("user%d", discussion.GetNumber()), discussion.GetUser().GetLogin())
++			}
++
+ 			// Verify that all returned discussions have a category if filtered
+ 			if _, hasCategory := tc.reqParams["category"]; hasCategory {
+ 				for _, discussion := range result.Discussions {

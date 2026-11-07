@@ -1,0 +1,243 @@
+{
+  "task": "github-mcp-server-pr683",
+  "comparisons": [
+    {
+      "x": "RD/1",
+      "y": "R/1",
+      "winner": "R",
+      "first": {
+        "better": "y",
+        "reasons": [
+          "y moves the request-parameter helpers (RequiredParam, OptionalParam, OptionalIntParamWithDefault, etc.) and their tests out of server.go into params.go and params_test.go. server.go is left doing one job: server construction plus isAcceptedError and MarshalledTextResult. x keeps the parameter parsing mixed into server.go.",
+          "y's pagination.go owns all GraphQL pagination plumbing. GraphQLPaginationParams.addTo builds the first/after variables, and pageInfoFragment.toResult turns the queried page info into output. In x, ListDiscussions and GetDiscussionComments each build those variables by hand, and one paginationPageInfo struct serves as both the query shape and the JSON output.",
+          "In y's discussions.go, the list_discussions types sit together at the top of the file: the connection, the toResult conversion and the four query variants. In x, the tool handler maps nodes to github.Discussion inline, and the query types are added after all the handlers.",
+          "Both sub_issues.go files keep their shared helpers local. y's int64 ID parsing (requiredInt64, optionalInt64Param) lives in params.go next to the other parameter helpers. y's withSubIssueParentParams also shares the parameter schema among the write tools, not just the parsing.",
+          "One point against y: it moves the test stubs (stubGetClientFn and others) into server_test.go, where they don't belong. x's new stub_test.go is the cleaner home for them, but this does not outweigh the other points."
+        ],
+        "audit": {
+          "ok": true,
+          "issues": [],
+          "warnings": []
+        },
+        "agent": {
+          "exit_code": 0,
+          "is_error": false,
+          "num_turns": 1,
+          "tokens": 333930,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 321320,
+            "cache_read_input_tokens": 11757,
+            "output_tokens": 851,
+            "output_tokens_details": {
+              "thinking_tokens": 334
+            },
+            "server_tool_use": {
+              "web_search_requests": 0,
+              "web_fetch_requests": 0
+            },
+            "service_tier": "standard",
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 321320,
+              "ephemeral_5m_input_tokens": 0
+            },
+            "inference_geo": "global",
+            "iterations": [
+              {
+                "input_tokens": 2,
+                "output_tokens": 851,
+                "cache_read_input_tokens": 11757,
+                "cache_creation_input_tokens": 321320,
+                "cache_creation": {
+                  "ephemeral_5m_input_tokens": 0,
+                  "ephemeral_1h_input_tokens": 321320
+                },
+                "type": "message"
+              }
+            ],
+            "speed": "standard",
+            "fallback_credit": null
+          },
+          "cost_usd": 2.5899394,
+          "duration_s": 18.8
+        }
+      },
+      "second": {
+        "better": "x",
+        "reasons": [
+          "x moves all request-parameter helpers (RequiredParam, OptionalParam, OptionalIntParam, etc.) out of server.go into a new params.go, with tests in params_test.go. That leaves x/server.go with only server construction and result helpers. y leaves them mixed into server.go and server_test.go.",
+          "x keeps GraphQL pagination plumbing in pagination.go: GraphQLPaginationParams.addTo sets the query variables and pageInfoFragment.toResult builds the output. Discussion tools only call these. y repeats the first/after variable building in each discussions.go tool, and its single paginationPageInfo type serves as both query fragment and JSON output.",
+          "x/discussions.go puts the connection type, its toResult mapping and the query variants together before the tools that use them. y/discussions.go maps nodes to Discussions inline in ListDiscussions, and its query types and discussionsConnection sit at the bottom, after the tools.",
+          "x adds the int64 ID helpers (requiredInt64, optionalInt64Param) to params.go, beside the other param readers. y/sub_issues.go converts through RequiredInt/OptionalIntParam to int64 inline, so the type handling is spread across the handlers.",
+          "y does better on test stubs, moving them into stub_test.go. x leaves them in server_test.go. This is a smaller gain than x's params split."
+        ],
+        "audit": {
+          "ok": true,
+          "issues": [],
+          "warnings": []
+        },
+        "agent": {
+          "exit_code": 0,
+          "is_error": false,
+          "num_turns": 1,
+          "tokens": 333801,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 321308,
+            "cache_read_input_tokens": 11757,
+            "output_tokens": 734,
+            "output_tokens_details": {
+              "thinking_tokens": 264
+            },
+            "server_tool_use": {
+              "web_search_requests": 0,
+              "web_fetch_requests": 0
+            },
+            "service_tier": "standard",
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 321308,
+              "ephemeral_5m_input_tokens": 0
+            },
+            "inference_geo": "global",
+            "iterations": [
+              {
+                "input_tokens": 2,
+                "output_tokens": 734,
+                "cache_read_input_tokens": 11757,
+                "cache_creation_input_tokens": 321308,
+                "cache_creation": {
+                  "ephemeral_5m_input_tokens": 0,
+                  "ephemeral_1h_input_tokens": 321308
+                },
+                "type": "message"
+              }
+            ],
+            "speed": "standard",
+            "fallback_credit": null
+          },
+          "cost_usd": 2.5875033999999997,
+          "duration_s": 12.2
+        }
+      }
+    },
+    {
+      "x": "RD/1",
+      "y": "RE/1",
+      "winner": "RD",
+      "first": {
+        "better": "x",
+        "reasons": [
+          "x moves the stub client constructors into their own stub_test.go and keeps TestOptionalParamOK in server_test.go, next to the server.go function it tests. y moves TestOptionalParamOK into helper_test.go, which otherwise holds only HTTP mock helpers, and leaves the stub constructors mixed in with server_test.go's parameter tests.",
+          "In x/sub_issues.go, the subIssueParent type and subIssueResult (which handles the API error, the status check and the JSON output) give all four tools the same shape. In y/sub_issues.go, RemoveSubIssue reads, unmarshals and re-marshals the body itself, so one tool does not follow the file's shared path.",
+          "y/pagination.go adds GraphQLPaginationParams.queryVariables, which keeps building the GraphQL first/after variables inside the pagination file and is reused by both discussion tools. x builds the same variable map inline in each tool, so y has one advantage here.",
+          "x/discussions.go adds an interface, a constructor and four named query types at the bottom of the file. That is heavier than y's single queryDiscussions function placed right next to ListDiscussions, but it is clearly separated and still contained in the discussions feature.",
+          "x/discussions_test.go shares one discussionsPageResult type across the paginated discussion tests. y repeats an inline response struct in each test."
+        ],
+        "audit": {
+          "ok": true,
+          "issues": [],
+          "warnings": []
+        },
+        "agent": {
+          "exit_code": 0,
+          "is_error": false,
+          "num_turns": 1,
+          "tokens": 333354,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 320621,
+            "cache_read_input_tokens": 11757,
+            "output_tokens": 974,
+            "output_tokens_details": {
+              "thinking_tokens": 510
+            },
+            "server_tool_use": {
+              "web_search_requests": 0,
+              "web_fetch_requests": 0
+            },
+            "service_tier": "standard",
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 320621,
+              "ephemeral_5m_input_tokens": 0
+            },
+            "inference_geo": "global",
+            "iterations": [
+              {
+                "input_tokens": 2,
+                "output_tokens": 974,
+                "cache_read_input_tokens": 11757,
+                "cache_creation_input_tokens": 320621,
+                "cache_creation": {
+                  "ephemeral_5m_input_tokens": 0,
+                  "ephemeral_1h_input_tokens": 320621
+                },
+                "type": "message"
+              }
+            ],
+            "speed": "standard",
+            "fallback_credit": null
+          },
+          "cost_usd": 2.5868074,
+          "duration_s": 13.1
+        }
+      },
+      "second": {
+        "better": "y",
+        "reasons": [
+          "x puts TestOptionalParamOK in helper_test.go, a file of mock and request helpers, even though it tests OptionalParamOK from server.go. y keeps it in server_test.go next to the other parameter tests.",
+          "y moves the shared client stubs (stubGetClientFn, stubGetGQLClientFn, and the others) into their own stub_test.go. x leaves them in server_test.go, so a file about server-helper tests also holds fixtures used by every tool's tests.",
+          "In y's sub_issues.go, the parent issue is one type (subIssueParent), and subIssueResult turns the API error, the status check and the JSON output into a tool result by reusing MarshalledTextResult. In x, each handler still handles its own errors, and RemoveSubIssue reads, unmarshals and re-marshals the body itself, outside the shared helper.",
+          "In y's discussions.go, each GraphQL query shape is a named type (allDiscussionsQuery, discussionsByCategoryQuery, and so on) behind the discussionsQuery interface, so each type has one job. x does the same work in queryDiscussions, a switch over four anonymous structs.",
+          "x does have one better boundary: GraphQLPaginationParams.queryVariables in pagination.go builds the first/after variables in one place. y builds them inline in both ListDiscussions and GetDiscussionComments."
+        ],
+        "audit": {
+          "ok": true,
+          "issues": [],
+          "warnings": []
+        },
+        "agent": {
+          "exit_code": 0,
+          "is_error": false,
+          "num_turns": 1,
+          "tokens": 333289,
+          "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 320625,
+            "cache_read_input_tokens": 11757,
+            "output_tokens": 905,
+            "output_tokens_details": {
+              "thinking_tokens": 433
+            },
+            "server_tool_use": {
+              "web_search_requests": 0,
+              "web_fetch_requests": 0
+            },
+            "service_tier": "standard",
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 320625,
+              "ephemeral_5m_input_tokens": 0
+            },
+            "inference_geo": "global",
+            "iterations": [
+              {
+                "input_tokens": 2,
+                "output_tokens": 905,
+                "cache_read_input_tokens": 11757,
+                "cache_creation_input_tokens": 320625,
+                "cache_creation": {
+                  "ephemeral_5m_input_tokens": 0,
+                  "ephemeral_1h_input_tokens": 320625
+                },
+                "type": "message"
+              }
+            ],
+            "speed": "standard",
+            "fallback_credit": null
+          },
+          "cost_usd": 2.5854594,
+          "duration_s": 14.2
+        }
+      }
+    }
+  ]
+}

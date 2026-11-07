@@ -8,6 +8,7 @@
 | --- | --- | --- | --- |
 | 1 | ルールなし / ルールをプロンプトで渡す / ルールをプロンプトで渡し、declscope で検査する | 終了。結果は暫定で、分割の良さは AI の判定役だけで判定した。同僚による人の判定はまだ | [README](experiments/1/README.md)、[設計](experiments/1/design.md)、[報告](experiments/1/REPORT.md) |
 | 2 | 変更の範囲（最小限の対応だけ / リファクタリングしてよい）× declscope の有無の 2×2 | 終了。結果は暫定で、分割の良さは AI の判定役だけで判定した | [README](experiments/2/README.md)、[設計](experiments/2/design.md)、[報告](experiments/2/REPORT.md) |
+| 3 | 実験2で R に負けた R′ だけを、直した skill（declscope 0.24.4）で github-mcp-server について走らせ直す | 終了。結果は暫定で、分割の良さは AI の判定役だけで判定した | [報告](experiments/3/REPORT.md) |
 
 > [!NOTE]
 > **実験2の暫定の答え**: 分割の良さを一番左右したのは、リファクタリングを頼むかどうかだった。declscope は、ルールを守らせることには確実に効いた。分割の良さへの効き方は使い方で分かれ、最小限の対応では少し良くなり、リファクタリングさせると組み直しを控えさせて判定役の評価が下がった。
